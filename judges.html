@@ -22,10 +22,12 @@
 <main id="main">
   <section class="card">
     <h2>Try it</h2>
-    <p><strong>Start with Sample B.</strong> <a href="./">Open the app</a> and press <strong>Use sample B</strong>. A $99 deducted fee changes the fictional example's estimated APR from 34.56% to 37.26%, using December 15, 2026 funding and days divided by 365.</p>
+    <p><strong>Try Sample B.</strong> <a href="./">Open the app</a>, click <strong>Compare a second offer</strong>, then <strong>Use sample B</strong>. A $99 deducted fee changes the fictional example's estimated APR from 34.56% to 37.26%, using December 15, 2026 funding and days divided by 365.</p>
     <p><strong>Then inspect the review.</strong> Recognized figures are linked to the offer text. Check the amount, schedule and charges. "Confirmed by you" records that review; it does not independently verify the reading.</p>
     <p><strong>Try a conflicting total.</strong> Keeping figures that do not match a stated total keeps a separate conflict status in the result and the report, and the 35% conclusion is shown for your selected figures only.</p>
     <p><strong>Try a negated fee.</strong> Paste "Borrow $1,000. Make 12 monthly payments of $100. Total of payments: $1,200, which does not include a $200 administration fee." The fee stays a separate charge and the app asks how it is paid. Marked as paid on top, the borrowing cost is $400.</p>
+    <p><strong>Try "including tax".</strong> Paste "Borrow $1,000. Make 12 monthly payments of $100. A $200 administration fee, including tax, is paid at signing." "Including tax" describes the fee. Paid at signing is on top of the payments, and the borrowing cost is $400.</p>
+    <p><strong>Try a fee that the offer describes both ways.</strong> If one statement includes a fee in the payments and another says it is not included, choosing how it is paid keeps a fee-conflict status on the result, the comparison and the report.</p>
     <p><strong>Check what the model contributes.</strong> It suggests roles for unresolved numbers and supports charge classification. A suggested number role needs a click before it is used.</p>
   </section>
   <section class="card">
@@ -38,10 +40,10 @@
         <tr><td>Current default on reused development data</td><td>92.6%, with 4/34 wrong money-label offers</td><td>Development result, not a fresh test</td></tr>
         <tr><td>Structured comparator on that data</td><td>93.0%, with 3/34 wrong money-label offers</td><td>The current default has not been shown to be better</td></tr>
         <tr><td>Fresh frozen test of the current default</td><td>Not yet completed</td><td>No claim about unfamiliar offers</td></tr>
-        <tr><td>Software evidence</td><td>172 tests; 55 browser checks on the live site</td><td>Implementation checks, separate from reader accuracy</td></tr>
+        <tr><td>Software evidence</td><td>180 tests; 55 browser checks on the previous live build</td><td>Implementation checks, separate from reader accuracy. The 55 checks do not cover the fee-wording fix in this build.</td></tr>
       </tbody>
     </table></div>
-    <p><strong>Known limitation:</strong> negated inclusion ("does not include a $200 fee") and two fees in one sentence are now covered by tests, but other fee wording can still be misread. Review every charge against the source.</p>
+    <p><strong>Known limitation:</strong> a fee is treated as already inside the payments only when the offer connects that fee to the payments. "Including tax" stays a separate charge. Contradictory fee statements keep a fee-conflict status after you choose an interpretation. Other wording can still be misread, so review every charge against the source.</p>
     <p><strong>Offline:</strong> the calculator and rules reader are cached first and work offline on their own ("Calculator ready offline"). The model is cached separately ("Model ready offline"). If it cannot load, the app says "Model unavailable; rules-only reader active" and offers a retry.</p>
     <p><strong>Validation limits:</strong> builder-labelled examples, no outside user study, and no professional legal or actuarial review. An estimate and general information, not legal or financial advice.</p>
   </section>

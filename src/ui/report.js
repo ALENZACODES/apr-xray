@@ -5,7 +5,7 @@ import { ROLE_LABEL } from '../reader/roles.js';
 import { CHARGE_RULES } from '../legal/charges.js';
 import { REVIEW_STATUS } from '../legal/sources.js';
 import { SETTLEMENTS } from './extract.js';
-import { reviewItems, isReviewed, chargeKey, confirmationStatus, CONFLICT_STATUS, scopedVerdict } from './confirm.js';
+import { reviewItems, isReviewed, chargeKey, confirmationStatus, CONFLICT_STATUS, FEE_CONFLICT_STATUS, scopedVerdict } from './confirm.js';
 import { checkStatedTotals } from './extract.js';
 
 const SETTLE = Object.fromEntries(SETTLEMENTS);
@@ -19,12 +19,23 @@ export function buildReport(offers, { mask = true, includeText = false, date = n
     if (!o.result?.ready) continue;
     const r = o.result;
     h += `<h2>Offer ${o.id}</h2>`;
-    const conflictRows = confirmationStatus(o) === 'conflict' ? checkStatedTotals(o.input, o.fields?.stated || {}).filter((t) => !t.ok) : [];
-    h += conflictRows.length
-      ? `<p><strong>Confirmation status: ${CONFLICT_STATUS}.</strong> The user kept figures that do not match the offer: ${conflictRows.map((t) => `stated ${t.kind === 'repay' ? 'total repayment' : t.kind === 'cost' ? 'cost of borrowing' : 'cash received'} ${esc(money(t.stated))}, figures give ${esc(money(t.calculated))}`).join('; ')}.</p>`
-      : r.provisional
-      ? `<p><strong>Confirmation status: Provisional.</strong> The figures for Offer ${o.id} had not been confirmed when this report was prepared.</p>`
-      : `<p><strong>Confirmation status: Confirmed by you.</strong> The user ticked the loan amount, the payment schedule and each charge as checked against the offer. That records a review; it does not independently verify the reading, and it is not a legal certification.</p>`;
+    const status = confirmationStatus(o);
+    const conflictRows = status === 'conflict' || status === 'conflicts' ? checkStatedTotals(o.input, o.fields?.stated || {}).filter((t) => !t.ok) : [];
+    if (conflictRows.length) {
+      h += `<p><strong>Confirmation status: ${CONFLICT_STATUS}.</strong> The user kept figures that do not match the offer: ${conflictRows.map((t) => `stated ${t.kind === 'repay' ? 'total repayment' : t.kind === 'cost' ? 'cost of borrowing' : 'cash received'} ${esc(money(t.stated))}, figures give ${esc(money(t.calculated))}`).join('; ')}.</p>`;
+    }
+    if (status === 'fee-conflict' || status === 'conflicts') {
+      const bits = (o.input.charges || []).filter((c) => c.textSays === 'conflict').map((c) => {
+        const quotes = (c.assertions || []).filter((a) => a.relation === 'included' || a.relation === 'excluded').map((a) => `“${esc(m(a.quote))}”`).join(' and ');
+        return `${esc(m(c.name || 'charge'))}: ${quotes || 'the offer both includes and excludes this fee'}; interpretation used: ${esc(SETTLE[c.settlement] || c.settlement || 'not chosen')}`;
+      });
+      h += `<p><strong>Confirmation status: ${FEE_CONFLICT_STATUS}.</strong> ${bits.join(' ')}</p>`;
+    }
+    if (!conflictRows.length && status !== 'fee-conflict' && status !== 'conflicts') {
+      h += r.provisional
+        ? `<p><strong>Confirmation status: Provisional.</strong> The figures for Offer ${o.id} had not been confirmed when this report was prepared.</p>`
+        : `<p><strong>Confirmation status: Confirmed by you.</strong> The user ticked the loan amount, the payment schedule and each charge as checked against the offer. That records a review; it does not independently verify the reading, and it is not a legal certification.</p>`;
+    }
     h += `<p><strong>Funding assumptions:</strong> headline figures use days divided by 365 with funding on ${esc(o.input.fundingStart)}${o.input.frequency === 'single' ? ` and one payment ${esc(String(o.input.termDays))} days later` : ''}. The range also tests ${o.input.frequency === 'single' ? 'actual/actual' : 'equal periods and actual/actual'} and every funding date for the next 365 days.</p>`;
     if (includeText) h += `<p><strong>Offer text${mask ? ' (personal details the masker recognized are hidden)' : ' (included as entered)'}:</strong> ${esc(m(o.text))}</p>`;
     else h += `<p>Offer text was left out of this report.</p>`;
@@ -33,7 +44,7 @@ export function buildReport(offers, { mask = true, includeText = false, date = n
     h += `<table><thead><tr><th>Field</th><th>Value</th><th>Where it came from</th><th>Checked against the offer</th></tr></thead><tbody>`;
     for (const [k, label] of [['advance', ROLE_LABEL.advance], ['payment', ROLE_LABEL.payment], ['count', ROLE_LABEL.count], ['frequency', 'Frequency']]) {
       const f = o.fields[k];
-      const src = f?.span ? `"${esc(m(f.span.text))}" at character ${f.span.start}${f.derivedFrom ? `, calculated from ${esc(f.derivedFrom)}` : ''}${f.span.confirmed ? ', confirmed by the user' : f.span.source === 'structured' ? ", matched the offer's wording" : f.span.source === 'agree' ? `, AI model and keyword rules agree (AI confidence score ${(f.span.confidence * 100).toFixed(0)}%)` : f.span.source === 'model' ? `, AI confidence score ${(f.span.confidence * 100).toFixed(0)}%` : ', keyword rules'}` : f?.typed ? 'Typed by the user' : 'Read from wording';
+      const src = f?.span ? `"${esc(m(f.span.text))}" at character ${f.span.start}${f.derivedFrom ? `, calculated from ${esc(f.derivedFrom)}` : ''}${f.span.confirmed ? ', confirmed by the user' : f.span.source === 'structured' ? ", matched the offer's wording" : f.span.source === 'agree' ? ', the model and the keyword rules agree' : f.span.source === 'model' ? ', model suggestion' : ', keyword rules'}` : f?.typed ? 'Typed by the user' : 'Read from wording';
       h += `<tr><td>${esc(label)}</td><td>${esc(k === 'frequency' ? o.input.frequency : k === 'count' ? o.input[k] : money(o.input[k]))}</td><td>${src}</td><td>${checked(k === 'advance' ? 'advance' : 'schedule')}</td></tr>`;
     }
     h += `</tbody></table>`;

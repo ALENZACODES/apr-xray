@@ -58,9 +58,6 @@ export const SETTLEMENTS = [
   ['contingent', 'Only if something goes wrong (for example a missed payment)'],
 ];
 
-// Inclusion wording. Negation is resolved first: "does not include a $200 fee" contains "include" but says the opposite.
-const NEG_INCL = /\b(?:(?:does|do|is|are|was|were|will|would|has|have)(?:\s+not|n't)\s+(?:be\s+|been\s+)?(?:includ(?:e|es|ed|ing)|part of|built into)|not\s+(?:be\s+)?(?:included|part of)|excludes?|excluded|excluding|exclusive of|over and above)\b/g;
-const POS_INCL = /\b(?:includ(?:e|es|ed|ing)|already in(?:side)?|built into|part of (?:the|your|each) (?:total|repayment|payments?|instal\w*))\b/;
 // Where one charge's clause ends and another's begins when two charges share a sentence.
 const STRONG_BREAK = /;|,\s*(?:and|but|while|whereas|plus|however)\b|\s(?:and|but|while|whereas)\s+(?:a|an|the|there is|there's|our|your)\b/gi;
 
@@ -70,12 +67,7 @@ function sentenceBounds(text, s) {
   return [a, bEnd < 0 ? text.length : bEnd + 1];
 }
 
-/**
- * The words that belong to one charge: its sentence, cut at the neighbouring dollar or percentage figures and at the
- * clause break between them, so "a $200 application fee is paid separately, and a $5 service fee is included"
- * gives each fee its own words.
- */
-export function chargeWindow(text, s) {
+function chargeRegion(text, s) {
   const [a, b] = sentenceBounds(text, s);
   const others = findNumbers(text).filter((n) => n.start >= a && n.end <= b && n.start !== s.start && (n.kind === 'money' || n.kind === 'percent'));
   const prev = others.filter((n) => n.end <= s.start).pop();
@@ -84,30 +76,167 @@ export function chargeWindow(text, s) {
   let hi = next ? next.start : b;
   if (prev) { const gap = text.slice(lo, s.start); let cut = 0; for (const m of gap.matchAll(STRONG_BREAK)) cut = m.index + m[0].length; lo += cut; }
   if (next) { const gap = text.slice(s.end, hi); const m = gap.match(new RegExp(STRONG_BREAK.source, 'i')); if (m) hi = s.end + m.index; }
-  return text.slice(lo, hi).toLowerCase();
+  return { text: text.slice(lo, hi), start: lo, end: hi };
+}
+
+/**
+ * The words that belong to one charge: its sentence, cut at the neighbouring dollar or percentage figures and at the
+ * clause break between them, so "a $200 application fee is paid separately, and a $5 service fee is included"
+ * gives each fee its own words.
+ */
+export function chargeWindow(text, s) {
+  return chargeRegion(text, s).text.toLowerCase();
+}
+
+const PAY_HEAD = /^(?:payments?|instalments?|installments?|repayments?|repayment|total)$/;
+const TAX_HEAD = /^(?:tax|gst|hst|vat|pst|qst)$/;
+const LEAD_VERB = /^\s*(?:,|\(|\bwhich\b|\bthat\b|\binclud|\bexclud|\bnot\b|\bdoes|\bdo\b|\bisn|\baren|\bdoesn|\bdon)/i;
+
+function lastHead(before) {
+  const cleaned = before.replace(/\$[\d,]+(?:\.\d+)?/g, ' ').replace(/\b\d+(?:\.\d+)?\b/g, ' ');
+  let last = null;
+  for (const m of cleaned.matchAll(/\b(payments?|instalments?|installments?|repayments?|repayment|total|fees?|charges?|tax|gst|hst|vat|pst|qst)\b/gi)) last = m[1].toLowerCase();
+  return last;
+}
+function negatedInclude(before) {
+  const tail = before.slice(-32);
+  return /\b(?:do|does|did|is|are|was|were|be|been)\s+not\s+$/i.test(tail) || /\b(?:don't|doesn't|didn't|isn't|aren't|wasn't|weren't)\s+$/i.test(tail) || /\bnot\s+$/i.test(tail);
+}
+function clip(s) {
+  const t = s.replace(/\s+/g, ' ').trim();
+  return t.length > 180 ? `${t.slice(0, 177)}…` : t;
+}
+
+/** Words for one charge, plus the payment subject when the clause starts mid-verb ("…payments of $210 include"). */
+function relationContext(text, s) {
+  const region = chargeRegion(text, s);
+  const [sentStart] = sentenceBounds(text, s);
+  let pre = '';
+  if (LEAD_VERB.test(region.text)) {
+    const before = text.slice(sentStart, region.start);
+    let cut = 0;
+    for (const m of before.matchAll(STRONG_BREAK)) cut = m.index + m[0].length;
+    pre = before.slice(cut);
+  }
+  return (pre + region.text).replace(/\s+/g, ' ').trim();
+}
+
+const normFee = (s) => String(s).toLowerCase().replace(/^(?:a|an|the)\s+/, '').replace(/\s+/g, ' ').trim();
+function feeKey(text, s) {
+  const name = normFee(chargeName(text, s));
+  const m = name.match(/\b([a-z][\w'-]*(?:\s+[a-z][\w'-]*){0,3}\s+fee)\b/);
+  return m ? normFee(m[1]) : null;
+}
+function feeLabels(text) {
+  const out = new Set();
+  for (const m of text.matchAll(/\b([a-z][\w'-]*(?:\s+[a-z][\w'-]*){0,3})\s+fee\b/gi)) out.add(normFee(`${m[1]} fee`));
+  return out;
+}
+function sentenceSpans(text) {
+  const out = [];
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    if ((text[i] === '.' && text[i + 1] === ' ') || text[i] === '\n') {
+      const end = i + 1;
+      out.push({ start, end, text: text.slice(start, end) });
+      start = text[i] === '.' ? i + 2 : i + 1;
+    }
+  }
+  if (start < text.length) out.push({ start, end: text.length, text: text.slice(start) });
+  return out;
+}
+
+/**
+ * Later sentences that name this same fee. "The fee" counts only when the offer names one fee.
+ * A sentence that also names a different fee is left unresolved.
+ */
+function relatedClauses(text, s) {
+  const key = feeKey(text, s);
+  if (!key) return [];
+  const labels = feeLabels(text);
+  const onlyOne = labels.size <= 1;
+  const own = sentenceSpans(text).find((sen) => s.start >= sen.start && s.start < sen.end);
+  const out = [];
+  for (const sen of sentenceSpans(text)) {
+    if (own && sen.start === own.start) continue;
+    const low = sen.text.toLowerCase();
+    const names = [...low.matchAll(/\b([a-z][\w'-]*(?:\s+[a-z][\w'-]*){0,3})\s+fee\b/g)].map((m) => normFee(`${m[1]} fee`));
+    if (names.some((n) => n !== key)) continue;
+    if (low.includes(key) || (onlyOne && /\b(?:the|this|that)\s+fee\b/.test(low))) out.push(sen.text.replace(/\s+/g, ' ').trim());
+  }
+  return out;
+}
+
+/**
+ * Relations in one clause. "Including" counts only when it places this charge inside the payments,
+ * the instalments or the repayment total. "Including tax" and "the fee includes document preparation"
+ * describe what the fee contains.
+ */
+function relationsIn(clause) {
+  const c = clause.replace(/\s+/g, ' ');
+  const rels = new Set();
+  let settlement = null;
+  if (/\b(?:is|are|was|were|be|been)\s+included\s+in\s+(?:the\s+|your\s+|each\s+|every\s+|these\s+|that\s+|this\s+)?(?:[\w-]+\s+){0,4}?(?:payments?|instalments?|installments?|repayments?|repayment|total\s+of\s+payments)\b/i.test(c)) rels.add('included');
+  if (/\b(?:already\s+(?:in|inside)|built\s+into|part\s+of)\s+(?:the\s+|your\s+|each\s+|every\s+)?(?:[\w-]+\s+){0,3}?(?:payments?|instalments?|installments?|repayments?|repayment|total\s+of\s+payments)\b/i.test(c)) rels.add('included');
+  if (/\b(?:payments?|instalments?|installments?|repayments?|repayment|total\s+of\s+payments)\s+including\s+(?:the\s+|a\s+|an\s+|this\s+|that\s+)?(?:\$|\d|fee|charge)\b/i.test(c)) rels.add('included');
+  for (const m of c.matchAll(/\b(?:include|includes|included)\b/gi)) {
+    if (negatedInclude(c.slice(0, m.index))) continue;
+    if (PAY_HEAD.test(lastHead(c.slice(0, m.index)) || '')) rels.add('included');
+  }
+  if (/\b(?:excluding|exclusive\s+of|over\s+and\s+above|excluded\s+from)\b/i.test(c)) rels.add('excluded');
+  const notIn = c.match(/\bnot\s+included\b|\b(?:isn't|aren't|wasn't|weren't)\s+included\b/i);
+  if (notIn && !TAX_HEAD.test(lastHead(c.slice(0, notIn.index)) || '')) rels.add('excluded');
+  for (const m of c.matchAll(/\b(?:do|does|did)\s+not\s+include\b|\b(?:don't|doesn't|didn't)\s+include\b|\bexcludes?\b/gi)) {
+    if (PAY_HEAD.test(lastHead(c.slice(0, m.index)) || '')) rels.add('excluded');
+  }
+  if (/\b(?:financed|added\s+to\s+(?:the|your)\s+(?:loan|balance|principal)|rolled\s+into)\b/i.test(c)) settlement = 'financed_into_principal';
+  else if (/\b(?:deduct\w*|withheld|taken\s+off|subtracted|held\s+back|out\s+of\s+(?:the|your)\s+(?:loan|advance)|from\s+(?:the|your)\s+(?:loan\s+proceeds|advance))\b/i.test(c)) settlement = 'deducted_from_advance';
+  else if (/\b(?:paid\s+separately|on\s+top\s+of|in\s+addition\s+to|payable\s+at\s+signing|due\s+at\s+signing|paid\s+at\s+signing|paid\s+up\s?front)\b/i.test(c)) settlement = 'paid_separately';
+  return { rels, settlement };
+}
+
+/**
+ * What the offer asserts about this charge, kept apart from the settlement the user later chooses.
+ * textSays is 'included' | 'excluded' | 'conflict' | null. settlement is the explicit reading, or 'unknown'
+ * when the offer does not say or when its statements disagree.
+ */
+export function readChargeWording(text, s) {
+  if (s.semantic === 'contingent_charge' || s.meta?.semantic === 'contingent_charge') return { textSays: null, settlement: 'contingent', assertions: [] };
+  const own = relationContext(text, s);
+  if (/\b(?:nsf|non-?sufficient|returned payment|dishonou?red|late (?:payment )?fee|default fee|deferral fee)\b/i.test(own)) return { textSays: null, settlement: 'contingent', assertions: [] };
+  const clauses = [own, ...relatedClauses(text, s)];
+  let included = false;
+  let excluded = false;
+  const settlements = new Set();
+  const assertions = [];
+  for (const clause of clauses) {
+    const r = relationsIn(clause);
+    const quote = clip(clause);
+    for (const rel of r.rels) {
+      if (rel === 'included') included = true;
+      if (rel === 'excluded') excluded = true;
+      if (!assertions.some((a) => a.relation === rel && a.quote === quote)) assertions.push({ relation: rel, quote });
+    }
+    if (r.settlement) {
+      settlements.add(r.settlement);
+      if (!assertions.some((a) => a.relation === r.settlement && a.quote === quote)) assertions.push({ relation: r.settlement, quote });
+    }
+  }
+  const explicit = [...settlements];
+  const conflict = (included && excluded) || (included && explicit.length > 0) || explicit.length > 1;
+  const textSays = conflict ? 'conflict' : included ? 'included' : excluded ? 'excluded' : null;
+  const settlement = conflict ? 'unknown' : explicit.length === 1 ? explicit[0] : included ? 'included_in_payments' : 'unknown';
+  return { textSays, settlement, assertions };
 }
 
 /** What the offer says about whether this charge is inside the payments: 'included' | 'excluded' | 'conflict' | null. */
 export function inclusionOf(text, s) {
-  const w = chargeWindow(text, s);
-  const neg = w.match(NEG_INCL);
-  const pos = POS_INCL.test(w.replace(NEG_INCL, ' '));
-  if (neg && pos) return 'conflict';
-  if (neg) return 'excluded';
-  return pos ? 'included' : null;
+  return readChargeWording(text, s).textSays;
 }
 
-/** The settlement the offer's own words state for a charge, or 'unknown'. Reads only the charge's own clause. */
-export function settlementOf(text, s, perPayment) {
-  const w = chargeWindow(text, s);
-  if (s.semantic === 'contingent_charge' || s.meta?.semantic === 'contingent_charge') return 'contingent';
-  if (/\b(?:nsf|non-?sufficient|returned payment|dishonou?red|late (?:payment )?fee|default fee|deferral fee)\b/.test(w)) return 'contingent';
-  if (/\b(?:financed|added to (?:the|your) (?:loan|balance|principal)|rolled into)\b/.test(w)) return 'financed_into_principal';
-  const inc = inclusionOf(text, s);
-  if (inc === 'included') return 'included_in_payments';
-  if (/\b(?:deduct\w*|withheld|taken off|subtracted|held back|out of (?:the|your) (?:loan|advance)|from (?:the|your) (?:loan proceeds|advance))\b/.test(w)) return 'deducted_from_advance';
-  if (/\b(?:paid separately|on top of|in addition to|plus|payable at signing|due at signing|paid at signing|paid up ?front)\b/.test(w)) return 'paid_separately';
-  return 'unknown';
+/** The settlement the offer's own words state for a charge, or 'unknown'. A contradiction stays unknown. */
+export function settlementOf(text, s) {
+  return readChargeWording(text, s).settlement;
 }
 
 /** Totals the offer states (repayment, cost of borrowing). Kept as cross-checks, never used as inputs. */
@@ -212,13 +341,15 @@ export function extractFields(text, spans) {
     const pct = s.kind === 'percent';
     // When the two readers disagree on a category that changes the APR, the charge waits for the user's choice.
     const categoryReview = !!s.charge && s.chargeAccepted === false;
+    const wording = readChargeWording(text, s);
     f.charges.push({
       kind: s.charge && s.chargeAccepted !== false ? s.charge : s.role === 'fee' ? 'fee' : 'addon',
       categoryReview,
       categoryOptions: categoryReview ? [...new Set([s.chargeReadings?.model, s.chargeReadings?.rules].filter(Boolean))] : null,
-      settlement: settlementOf(text, s, perPayment),
-      // What the offer itself says about inclusion, kept so a later choice that contradicts it can be caught.
-      textSays: inclusionOf(text, s),
+      settlement: wording.settlement,
+      // Source assertions, kept apart from the settlement the user chooses.
+      textSays: wording.textSays,
+      assertions: wording.assertions,
       // A percentage fee is never turned into dollars by itself: 1.99% is not $1.99.
       amountType: pct ? 'percentage' : 'dollar',
       percent: pct ? s.value : null,

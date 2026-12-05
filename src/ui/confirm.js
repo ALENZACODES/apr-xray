@@ -60,10 +60,14 @@ export function confirmationBlockers(offer) {
   for (const c of input.charges || []) {
     const name = c.name || 'charge';
     if (c.amountType === 'percentage' && (!c.basis || c.basis === 'unknown')) blockers.push(`Say what the ${c.percent}% ${c.name || 'charge'} is a percentage of`);
-    if ((!c.settlement || c.settlement === 'unknown') && c.textSays === 'conflict') blockers.push(`The offer says both that the ${name} is included and that it is not. Check the wording and say how it is paid`);
+    if ((!c.settlement || c.settlement === 'unknown') && c.textSays === 'conflict') blockers.push(`The offer says both that the ${name} is included and that it is not. Choose an interpretation of how it is paid`);
     else if (!c.settlement || c.settlement === 'unknown') blockers.push(`Say how the ${name} is paid: taken off the advance, paid on top, already in the payments, or only if something goes wrong`);
     if (c.settlement === 'included_in_payments' && c.textSays === 'excluded') blockers.push(`The offer says the ${name} is not included. Choose how it is paid, or remove it if the offer has no such fee`);
     if (c.categoryReview && !c.categoryConfirmed && (c.categoryOptions || []).length > 1 && categoryChangesApr(c.categoryOptions[0], c.categoryOptions[1])) blockers.push(`Choose the category of the ${name}: the readers disagree and the choice changes the APR`);
+  }
+  const clashing = (input.charges || []).filter((c) => c.textSays === 'conflict');
+  if (clashing.length && clashing.every((c) => c.settlement && c.settlement !== 'unknown') && input.feeConflictAck !== feeConflictSig(clashing)) {
+    blockers.push("The offer's fee wording still conflicts. Select an interpretation and keep that fee-conflict status on the result");
   }
   if (input.unsupported?.length && input.shapeOk !== true) blockers.push('Answer the loan-shape question');
   for (const err of validateInput(input)) blockers.push(err);
@@ -91,31 +95,77 @@ export function totalsConflict(offer) {
   return totals.some((t) => !t.ok) && offer?.input?.totalsAck === totalsSig(totals);
 }
 export const CONFLICT_STATUS = 'User-selected figures; stated total still conflicts';
+export const FEE_CONFLICT_STATUS = "User-selected fee treatment; the offer's fee wording still conflicts";
 
-/** 'provisional' | 'confirmed' | 'conflict' (confirmed by the user while a stated total still disagrees). */
+/** Signature of the fee-wording conflict the user is interpreting, including the settlement they chose. */
+export function feeConflictSig(charges) {
+  return JSON.stringify((charges || []).filter((c) => c.textSays === 'conflict').map((c) => [
+    c.span?.start ?? c.name,
+    c.settlement || 'unknown',
+    (c.assertions || []).map((a) => [a.relation, a.quote]),
+  ]));
+}
+export function clashingCharges(offer) {
+  return (offer?.input?.charges || []).filter((c) => c.textSays === 'conflict');
+}
+/** True when the user has chosen an interpretation and the source still contradicts itself. */
+export function feeWordingConflict(offer) {
+  const charges = clashingCharges(offer);
+  if (!charges.length || charges.some((c) => !c.settlement || c.settlement === 'unknown')) return false;
+  return offer?.input?.feeConflictAck === feeConflictSig(charges);
+}
+
+/** 'provisional' | 'confirmed' | 'conflict' | 'fee-conflict' | 'conflicts'. */
 export function confirmationStatus(offer) {
   if (!offer?.input?.confirmed || confirmationBlockers(offer).length) return 'provisional';
-  return totalsConflict(offer) ? 'conflict' : 'confirmed';
+  const totals = totalsConflict(offer);
+  const fees = feeWordingConflict(offer);
+  if (totals && fees) return 'conflicts';
+  if (totals) return 'conflict';
+  if (fees) return 'fee-conflict';
+  return 'confirmed';
+}
+
+function keptLabel(totals, fees) {
+  if (totals && fees) return `Kept: ${CONFLICT_STATUS}. ${FEE_CONFLICT_STATUS}`;
+  if (totals) return `Kept: ${CONFLICT_STATUS}`;
+  if (fees) return `Kept: ${FEE_CONFLICT_STATUS}`;
+  return 'You have confirmed the entered figures';
 }
 
 export function confirmButtonState(offer) {
   const blockers = confirmationBlockers(offer);
   const conflict = blockers.length === 0 && totalsConflict(offer);
+  const feeConflict = blockers.length === 0 && feeWordingConflict(offer);
   const confirmed = !!offer?.input?.confirmed && blockers.length === 0;
+  const open = conflict || feeConflict;
   return {
     blockers,
     disabled: blockers.length > 0,
     confirmed,
     conflict,
-    label: confirmed ? (conflict ? `Kept: ${CONFLICT_STATUS}` : 'You have confirmed the entered figures') : conflict ? 'Keep my figures (stated total still conflicts)' : 'Confirm these figures',
-    blockClass: blockers.length || conflict ? 'provisional' : 'fine',
+    feeConflict,
+    label: confirmed
+      ? keptLabel(conflict, feeConflict)
+      : conflict && feeConflict
+        ? 'Keep my figures (stated total and fee wording still conflict)'
+        : conflict
+          ? 'Keep my figures (stated total still conflicts)'
+          : feeConflict
+            ? 'Keep this fee treatment (wording still conflicts)'
+            : 'Confirm these figures',
+    blockClass: blockers.length || open ? 'provisional' : 'fine',
     blockText: blockers.length
       ? `The result stays provisional until these are resolved: ${blockers.join('; ')}.`
-      : conflict
-        ? `Your figures do not match a total the offer states. You can keep them, but the result and report will say: ${CONFLICT_STATUS}. This is not an ordinary confirmation.`
-        : confirmed
-          ? 'You ticked the loan amount, the payment schedule and each charge as checked against your offer. That records your review; it does not prove the reading is right, and it is not a legal certification.'
-          : 'The loan amount, the payment schedule and each charge are ticked as checked. Confirm to record your review.',
+      : conflict && feeConflict
+        ? `Your figures do not match a total the offer states, and the offer's fee wording still conflicts. The result and report will say: ${CONFLICT_STATUS}. ${FEE_CONFLICT_STATUS}. This is not an ordinary confirmation.`
+        : conflict
+          ? `Your figures do not match a total the offer states. You can keep them, but the result and report will say: ${CONFLICT_STATUS}. This is not an ordinary confirmation.`
+          : feeConflict
+            ? `You chose an interpretation, but the offer's fee wording still conflicts. The result and report will say: ${FEE_CONFLICT_STATUS}. This is not an ordinary confirmation.`
+            : confirmed
+              ? 'You ticked the loan amount, the payment schedule and each charge as checked against your offer. That records your review; it does not prove the reading is right, and it is not a legal certification.'
+              : 'The loan amount, the payment schedule and each charge are ticked as checked. Confirm to record your review.',
   };
 }
 
@@ -128,7 +178,8 @@ export function tryConfirm(offer) {
   }
   offer.input.confirmed = true;
   offer.input.conflict = totalsConflict(offer);
-  return { confirmed: true, conflict: offer.input.conflict, blockers: [] };
+  offer.input.feeConflict = feeWordingConflict(offer);
+  return { confirmed: true, conflict: offer.input.conflict, feeConflict: offer.input.feeConflict, blockers: [] };
 }
 
 // When the user's figures do not match the offer's stated total, the 35% conclusion holds only for those figures.

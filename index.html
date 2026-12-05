@@ -79,7 +79,7 @@
     <ol>
       <li><strong>Find.</strong> Code lists amounts, percentages and counts it recognizes in the text, with their positions. Some formats are missed.</li>
       <li><strong>Label.</strong> Rules read explicit loan wording ("36 monthly payments of $135", "fee of 5%", "you will receive $1,900") and fill those numbers. Anything the wording does not settle and that could change the money stays open. A small language model (all-MiniLM-L6-v2, running in this tab) and keyword rules suggest a label beside the text, and the number is used only when you pick one.</li>
-      <li><strong>Check.</strong> A fee counts as already inside the payments only when the offer says so in that fee's own words, and "does not include" is read as not included. Stated totals and cash received are cross-checked. The model also suggests a Criminal Code category for each charge, and you are asked when it disagrees with the rules in a way that changes the APR.</li>
+      <li><strong>Check.</strong> A fee counts as already inside the payments only when the offer connects that fee to the payments or the repayment total. "Including tax" and "the fee includes document preparation" describe the fee; they do not mean the payments already contain it. "Does not include" is read as not included. If the offer both includes and excludes a fee, choosing an interpretation keeps a fee-conflict status on the result. Stated totals and cash received are cross-checked. The model also suggests a Criminal Code category for each charge, and you are asked when it disagrees with the rules in a way that changes the APR.</li>
       <li><strong>Calculate.</strong> Code solves the equation of value for the effective annual rate and converts it to an APR, over three time-counting methods, every funding date in the next year, and up to four unclassified add-ons in and out (more than four returns insufficient information).</li>
     </ol>
     <p>This is an estimate and general information, not legal or financial advice. A court can rely on an actuary's certificate for the rate. The tool never calls a loan illegal; it shows where a figure sits against the 35% line and why.</p>
@@ -87,8 +87,8 @@
     <div class="evidence">
       <h3>Evidence and limits</h3>
       <ul class="fine">
-        <li>172 unit, property and report tests and 31 golden vectors, matched by a separate Python solver, run in GitHub Actions on every push.</li>
-        <li>A recorded headless browser run against this site, including offline reuse and a check that the tested session made no requests outside the site.</li>
+        <li>180 unit, property and report tests and 31 golden vectors, matched by a separate Python solver, run in GitHub Actions on every push.</li>
+        <li>A recorded headless browser run against the previous live build (55 checks), including offline reuse and a check that the tested session made no requests outside the site. That run does not cover the fee-wording fix in this build.</li>
         <li>On the latest fresh test (34 public examples, labelled by me before the run) structured rules alone were right on 88.6% of the labels they accepted, against 81.9% for the earlier model-plus-rules hybrid. That is why the app now fills only what explicit wording settles and treats the model as a suggester. Even the best reader had a wrong money-changing label in 10 of 34 examples, so you check the loan amount, the payment schedule and each charge before a result counts.</li>
         <li>The legal tables have not been reviewed by a lawyer or an actuary. No outside user testing has been done yet.</li>
       </ul>
