@@ -25,6 +25,7 @@ button { font: inherit; border-radius: 6px; padding: 8px 14px; cursor: pointer; 
 button.primary { background: var(--blue); color: #fff; }
 button.ghost { background: #fff; color: var(--blue); }
 button:hover { filter: brightness(1.12); }
+button:disabled { opacity: .55; cursor: not-allowed; filter: none; }
 .fine { font-size: .88rem; color: var(--muted); }
 .check { font-weight: 400; display: flex; gap: 8px; align-items: center; }
 .check input { width: auto; }

@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { findNumbers } from '../src/reader/find.js';
 import { extractFields } from '../src/ui/extract.js';
-import { compute } from '../src/ui/compute.js';
+import { compute, validateInput } from '../src/ui/compute.js';
+import { confirmationBlockers, tryConfirm } from '../src/ui/confirm.js';
 import { paymentForApr, LIMIT } from '../src/engine/apr.js';
 import { maskPersonal, redactionPreview } from '../src/ui/mask.js';
 import { buildReport } from '../src/ui/report.js';
@@ -101,7 +102,7 @@ test('conflicting accepted numbers are surfaced instead of keeping the highest-c
   assert.equal(f.payment.value, 575);
 });
 test('a $500 advance repaid at $575 is not treated as an exempt payday loan', () => {
-  const all = { isPaydayForm: true, notBank: true, licensed: true, designated: true };
+  const all = { isPaydayForm: true, noSecurity: true, notBank: true, licensed: true, designated: true, dishonourLimit: true };
   const r = compute({ advance: 500, payment: 575, count: 1, frequency: 'single', termDays: 14, product: 'payday', charges: [], fundingStart: '2027-01-04', assumeNew: true, conditions: all, confirmed: true });
   assert.ok(Math.abs(r.payday.per100 - 15) < 1e-9);
   assert.equal(r.payday.within, false);
@@ -112,7 +113,7 @@ test('unclassified recurring add-ons are shown as a payday cost range, not dropp
   const r = compute({
     advance: 500, payment: 570, count: 1, frequency: 'single', termDays: 14, product: 'payday',
     charges: [{ kind: 'addon', amount: 10, timing: 'per_payment', required: null, name: 'Plan' }],
-    fundingStart: '2027-01-04', assumeNew: true, conditions: { isPaydayForm: true, notBank: true, licensed: true, designated: true },
+    fundingStart: '2027-01-04', assumeNew: true, conditions: { isPaydayForm: true, noSecurity: true, notBank: true, licensed: true, designated: true, dishonourLimit: true },
   });
   assert.ok(r.payday.with);
   assert.ok(Math.abs(r.payday.without.per100 - 14) < 1e-9);
@@ -144,4 +145,56 @@ test('compute reports the 35% payment line under the headline assumptions', () =
   assert.ok(r.threshold.out < 135);
   const back = paymentForApr({ received: 2901, payments: [{ count: 36, amount: r.threshold.out }], frequency: 'monthly', convention: 'days365', funded: '2026-12-15' }, LIMIT);
   assert.ok(Math.abs(back - r.threshold.out) < 0.02);
+});
+
+test('invalid inputs are rejected with a clear error instead of a silent verdict', () => {
+  const base = { advance: 3000, payment: 135, count: 36, frequency: 'monthly', product: 'instalment', charges: [], fundingStart: '2026-12-15', assumeNew: true, confirmed: true };
+  const frac = compute({ ...base, count: 36.5 });
+  assert.equal(frac.ready, false);
+  assert.equal(frac.invalid, true);
+  assert.match(frac.errors.join(' '), /whole number/);
+  const badDate = compute({ ...base, fundingStart: '2026-13-40' });
+  assert.equal(badDate.ready, false);
+  assert.match(badDate.errors.join(' '), /valid calendar date/);
+  const leap = compute({ ...base, fundingStart: '2027-02-29' });
+  assert.equal(leap.ready, false);
+  assert.match(leap.errors.join(' '), /valid calendar date/);
+  const neg = compute({ ...base, charges: [{ kind: 'fee', amount: -99, timing: 'upfront', name: 'Set-up fee' }] });
+  assert.equal(neg.ready, false);
+  assert.match(neg.errors.join(' '), /negative/);
+  const single = compute({ advance: 500, payment: 575, count: 3, frequency: 'single', termDays: 14, product: 'payday', charges: [], fundingStart: '2027-01-04', assumeNew: true });
+  assert.equal(single.ready, false);
+  assert.match(single.errors.join(' '), /exactly one payment/);
+  const fracDays = compute({ advance: 500, payment: 575, count: 1, frequency: 'single', termDays: 14.5, product: 'payday', charges: [], fundingStart: '2027-01-04', assumeNew: true });
+  assert.equal(fracDays.ready, false);
+  assert.match(fracDays.errors.join(' '), /whole number/);
+  assert.deepEqual(validateInput({ count: 2.5, fundingStart: 'not-a-date', charges: [{ amount: -1 }] }).length, 3);
+});
+test('confirmation stays off while a number question or conflict is open', () => {
+  const input = { advance: 3000, payment: 135, count: 36, frequency: 'monthly', product: 'instalment', charges: [], fundingStart: '2026-12-15', assumeNew: true, confirmed: false };
+  const open = {
+    labelled: [{ start: 0, text: '$3,000', role: 'advance', accepted: false }],
+    fields: { conflicts: [] },
+    input: { ...input },
+  };
+  const refused = tryConfirm(open);
+  assert.equal(refused.confirmed, false);
+  assert.equal(open.input.confirmed, false);
+  assert.match(refused.blockers.join(' '), /number still needs a label/);
+  const conflict = {
+    labelled: [{ start: 0, text: '$500', role: 'advance', accepted: true }],
+    fields: { conflicts: [{ role: 'advance', values: [500, 550], spans: [] }] },
+    input: { ...input, advance: null },
+  };
+  const blocked = confirmationBlockers(conflict);
+  assert.match(blocked.join(' '), /advance figure/i);
+  assert.equal(tryConfirm(conflict).confirmed, false);
+  const ready = {
+    labelled: [{ start: 0, text: '$3,000', role: 'advance', accepted: true }],
+    fields: { conflicts: [] },
+    input: { ...input },
+  };
+  const ok = tryConfirm(ready);
+  assert.equal(ok.confirmed, true);
+  assert.equal(ready.input.confirmed, true);
 });

@@ -1,8 +1,8 @@
 // Serves the app from its cache so it works offline after the first visit. The page fills the cache.
-const VERSION = 'apr-xray-v10';
+const VERSION = 'apr-xray-v11';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest', 'assets/icon.svg',
-  'src/ui/app.js', 'src/ui/embedder.js', 'src/ui/extract.js', 'src/ui/mask.js', 'src/ui/report.js', 'src/ui/compute.js',
+  'src/ui/app.js', 'src/ui/embedder.js', 'src/ui/extract.js', 'src/ui/mask.js', 'src/ui/report.js', 'src/ui/compute.js', 'src/ui/confirm.js',
   'src/engine/apr.js', 'src/engine/dates.js', 'src/engine/grid.js',
   'src/legal/charges.js', 'src/legal/path.js', 'src/legal/sources.js',
   'src/reader/find.js', 'src/reader/rules.js', 'src/reader/model.js', 'src/reader/roles.js', 'src/reader/tokenizer.js',
@@ -13,7 +13,7 @@ const FILES = [
 // The page fills the cache (see fillCache in src/ui/app.js); the worker only serves it and reports on it.
 self.addEventListener('install', (e) => { e.waitUntil(self.skipWaiting()); });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('apr-xray-') && k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);

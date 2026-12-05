@@ -3,7 +3,7 @@ import { evaluate, formatApr, paymentForApr, LIMIT } from '../engine/apr.js';
 import { runGrid } from '../engine/grid.js';
 import { applyCharges } from '../legal/charges.js';
 import { legalPath, paydayTest } from '../legal/path.js';
-import { addDays } from '../engine/dates.js';
+import { addDays, isIsoDate } from '../engine/dates.js';
 
 const PERIOD_DAYS = { weekly: 7, biweekly: 14, semimonthly: 365 / 24, monthly: 365 / 12 };
 
@@ -25,6 +25,41 @@ function toggleUp(t) { return t.upfront || 0; }
  * input: {advance, payment, count, frequency, termDays, product, assumeNew, conditions, charges, fundingStart, confirmed}
  * Returns null when a core field is missing, with the list of what is missing.
  */
+
+export function validateInput(input = {}) {
+  const errors = [];
+  const num = (v) => typeof v === 'number' && Number.isFinite(v);
+  if (input.advance != null && input.advance !== '') {
+    if (!num(input.advance) || input.advance <= 0) errors.push('Amount advanced must be a positive number');
+  }
+  if (input.payment != null && input.payment !== '') {
+    if (!num(input.payment) || input.payment <= 0) errors.push('Payment amount must be a positive number');
+  }
+  if (input.count != null && input.count !== '') {
+    if (!Number.isInteger(input.count) || input.count <= 0) errors.push('Number of payments must be a whole number greater than zero');
+  }
+  if (input.fundingStart != null && input.fundingStart !== '') {
+    if (!isIsoDate(input.fundingStart)) errors.push('Funding date is not a valid calendar date');
+  }
+  if (input.frequency === 'single') {
+    if (input.count != null && input.count !== '' && input.count !== 1) {
+      errors.push('A single-payment schedule must have exactly one payment');
+    }
+    if (input.termDays != null && input.termDays !== '') {
+      if (!Number.isInteger(input.termDays) || input.termDays <= 0) {
+        errors.push('Days until the payment is due must be a whole number greater than zero');
+      }
+    }
+  }
+  for (const c of input.charges || []) {
+    if (c.amount != null && c.amount !== '' && (!num(c.amount) || c.amount < 0)) {
+      const name = c.name ? ` (${c.name})` : '';
+      errors.push(`Charge amounts cannot be negative${name}`);
+    }
+  }
+  return errors;
+}
+
 export function compute(input) {
   const missing = [];
   if (!(input.advance > 0)) missing.push('Amount advanced');
@@ -32,7 +67,12 @@ export function compute(input) {
   if (!(input.count > 0)) missing.push('Number of payments');
   if (!input.frequency) missing.push('How often payments are made');
   if (input.frequency === 'single' && !(input.termDays > 0)) missing.push('Days until the payment is due');
+  const errors = validateInput(input);
+  if (errors.length) return { ready: false, missing, errors, invalid: true, provisional: true };
   if (missing.length) return { ready: false, missing, provisional: input.confirmed !== true };
+  if (!isIsoDate(input.fundingStart)) {
+    return { ready: false, missing: ['Funding date'], errors: input.fundingStart ? ['Funding date is not a valid calendar date'] : [], invalid: !!input.fundingStart, provisional: true };
+  }
 
   const ch = applyCharges({ advance: input.advance, payment: input.payment, count: input.count, frequency: input.frequency, charges: input.charges || [] });
   const single = input.frequency === 'single';

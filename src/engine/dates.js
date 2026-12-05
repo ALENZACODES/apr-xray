@@ -46,6 +46,11 @@ function daysInMonth(y, m) {
   return new Date(Date.UTC(y, m, 0)).getUTCDate();
 }
 
+/** True when iso is a real calendar date in YYYY-MM-DD form. */
+export function isIsoDate(iso) {
+  try { toMs(iso); return true; } catch { return false; }
+}
+
 /** True for leap years in the Gregorian calendar. */
 export function isLeapYear(y) {
   return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;

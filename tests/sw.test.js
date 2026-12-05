@@ -18,3 +18,11 @@ test('the page only connects to its own origin', () => {
   assert.match(html, /connect-src 'self';/);
   assert.doesNotMatch(html, /https?:\/\/(?!laws-lois|gazette|github\.com)/);
 });
+
+test('the service worker only deletes apr-xray caches on this origin', () => {
+  const sw = readFileSync(join(root, 'sw.js'), 'utf8');
+  const activate = sw.slice(sw.indexOf("addEventListener('activate'"), sw.indexOf("addEventListener('fetch'"));
+  assert.match(activate, /k\.startsWith\('apr-xray-'\)/);
+  assert.match(activate, /k !== VERSION/);
+  assert.doesNotMatch(activate, /filter\(\s*\(k\) => k !== VERSION\s*\)/);
+});

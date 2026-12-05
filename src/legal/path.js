@@ -5,9 +5,11 @@ export const PAYDAY_LIMIT_PER_100 = 14;
 
 export const PAYDAY_CONDITIONS = [
   ['isPaydayForm', 'Repaid by post-dated cheque, pre-authorized debit or similar future payment (s.347.1(1))'],
+  ['noSecurity', 'Not given for a guarantee, suretyship, overdraft protection or security on property, and not a margin loan, pawn, line of credit or credit card (s.347.1(1))'],
   ['notBank', 'Lender is not a bank or other financial institution named in s.347.1(2)'],
   ['licensed', 'Lender is licensed or specifically authorized by the province (s.347.1(2)(b))'],
   ['designated', 'The province is designated under s.347.1(3)'],
+  ['dishonourLimit', 'Any default or dishonoured-payment charge is absent from these figures, or is $20 or less and specifically authorized under the applicable provincial law (SOR/2024-114, s.3(2))'],
 ];
 
 /**
@@ -34,6 +36,7 @@ export function legalPath(facts) {
   if (facts.termDays != null && facts.termDays > 62) failed.push('Term is over 62 days');
   if (facts.termDays == null) unknown.push('Term in days');
   for (const [k, label] of PAYDAY_CONDITIONS) {
+    if (k === 'dishonourLimit') continue;
     const v = facts.conditions?.[k];
     if (v === false) failed.push(label);
     else if (v == null) unknown.push(label);
@@ -55,8 +58,19 @@ export function legalPath(facts) {
     unknown.push('Total cost of borrowing against the $14 per $100 limit (s.347.1(2)(a.1))');
   }
 
+  const dishonour = facts.conditions?.dishonourLimit;
+  const dishonourMissing = 'Whether any default or dishonoured-payment charge meets the $20 and provincial-law conditions in SOR/2024-114, s.3(2)';
+  if (dishonour !== true) {
+    // A cost already over the cap has already returned apr35. Below the cap, a
+    // non-qualifying or unknown dishonoured-payment charge stops the exemption.
+    if (dishonour === false) {
+      return out('insufficient', 'A default or dishonoured-payment charge may not meet the $20 or provincial-law conditions in SOR/2024-114, s.3(2). The $14 test is not treated as met unless that charge is known to be in the figures or those conditions are met.', [dishonourMissing], [SOURCES.s3471, SOURCES.regs]);
+    }
+    unknown.push(dishonourMissing);
+  }
+
   if (unknown.length) return out('insufficient', 'Whether the payday exemption applies depends on facts not in the offer.', unknown, [SOURCES.s3471]);
-  return out('payday14', 'Exempt payday loan: the total cost of borrowing must not exceed 14% of the amount advanced. Provincially authorized default and dishonoured-payment charges are not counted (SOR/2024-114, s.3).', [], [SOURCES.s3471, SOURCES.regs]);
+  return out('payday14', 'Exempt payday loan: the total cost of borrowing must not exceed 14% of the amount advanced. Provincially authorized default charges, and dishonoured-payment charges of $20 or less, are left out of that test when those conditions are known (SOR/2024-114, s.3). This reading uses the figures you entered and does not automatically strip such a fee.', [], [SOURCES.s3471, SOURCES.regs]);
 }
 
 function costBand(totalCost) {

@@ -46,9 +46,11 @@ test('legal path: each row of the decision table', () => {
   assert.equal(legalPath({ product: 'instalment', signedBefore2025: true }).test, 'insufficient');
   const unknown = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: {} });
   assert.equal(unknown.test, 'insufficient');
-  assert.equal(unknown.missing.length, 5);
+  assert.ok(unknown.missing.length >= 5);
   assert.match(unknown.missing.join(), /Total cost/);
-  const all = { isPaydayForm: true, notBank: true, licensed: true, designated: true };
+  assert.match(unknown.missing.join(), /guarantee|security on property/i);
+  assert.match(unknown.missing.join(), /dishonoured-payment|s\.3\(2\)/i);
+  const all = { isPaydayForm: true, noSecurity: true, notBank: true, licensed: true, designated: true, dishonourLimit: true };
   assert.equal(legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: all }).test, 'insufficient');
   assert.match(legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: all }).missing.join(), /Total cost/);
   assert.equal(legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: all, totalCost: 70 }).test, 'payday14');
@@ -64,7 +66,7 @@ test('payday cost test: $14 per $100 is within the limit, $15 is not', () => {
   assert.equal(paydayTest(500, 75, 14).within, false);
 });
 test('payday exemption fails when the cost exceeds $14 per $100, even at the exact $500 / $575 example', () => {
-  const all = { isPaydayForm: true, notBank: true, licensed: true, designated: true };
+  const all = { isPaydayForm: true, noSecurity: true, notBank: true, licensed: true, designated: true, dishonourLimit: true };
   const over = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: all, totalCost: 75 });
   assert.equal(over.test, 'apr35');
   assert.match(over.reason, /s\.347\.1\(2\)\(a\.1\)|14/);
@@ -90,4 +92,26 @@ test('an unclassified up-front add-on is shown both ways, not only the higher AP
   assert.equal(req.aprOffer.received, 2901);
   const opt = applyCharges({ ...base, charges: [{ kind: 'addon', amount: 99, timing: 'upfront', required: false }] });
   assert.equal(opt.aprOffer.received, 3000);
+});
+
+test('a payday loan given for security or a guarantee is not treated as exempt', () => {
+  const all = { isPaydayForm: true, noSecurity: true, notBank: true, licensed: true, designated: true, dishonourLimit: true };
+  const secured = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: { ...all, noSecurity: false }, totalCost: 70 });
+  assert.equal(secured.test, 'apr35');
+  assert.match(secured.reason, /guarantee|security on property/i);
+  const unknownSec = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: { ...all, noSecurity: null }, totalCost: 70 });
+  assert.equal(unknownSec.test, 'insufficient');
+  assert.match(unknownSec.missing.join(), /guarantee|security on property/i);
+});
+test('an unknown or non-qualifying dishonoured-payment charge blocks the payday exemption below the cap', () => {
+  const all = { isPaydayForm: true, noSecurity: true, notBank: true, licensed: true, designated: true, dishonourLimit: true };
+  const unknown = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: { ...all, dishonourLimit: null }, totalCost: 70 });
+  assert.equal(unknown.test, 'insufficient');
+  assert.match(unknown.missing.join(), /20/);
+  const over = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: { ...all, dishonourLimit: null }, totalCost: 75 });
+  assert.equal(over.test, 'apr35');
+  const nsf = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: { ...all, dishonourLimit: false }, totalCost: 70 });
+  assert.equal(nsf.test, 'insufficient');
+  assert.match(nsf.reason, /20|s\.3\(2\)/);
+  assert.equal(legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: all, totalCost: 70 }).test, 'payday14');
 });

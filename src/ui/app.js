@@ -6,7 +6,8 @@ import { CHARGE_RULES } from '../legal/charges.js';
 import { PAYDAY_CONDITIONS } from '../legal/path.js';
 import { REVIEW_STATUS } from '../legal/sources.js';
 import { extractFields } from './extract.js';
-import { compute, money } from './compute.js';
+import { compute, money, validateInput } from './compute.js';
+import { confirmationBlockers, tryConfirm } from './confirm.js';
 import { buildReport } from './report.js';
 import { redactionPreview } from './mask.js';
 
@@ -22,6 +23,8 @@ const PRODUCTS = [['instalment', 'Consumer instalment loan'], ['payday', 'Payday
 const state = { model: null, heads: null, offers: {} };
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 window.__aprx = state; // read by the browser tests
+state.tryConfirm = tryConfirm;
+state.confirmationBlockers = confirmationBlockers;
 
 $('#reviewStatus').textContent = REVIEW_STATUS;
 
@@ -163,7 +166,7 @@ function formFor(o) {
   if (i.product === 'payday') {
     h += `<fieldset class="questions"><legend>Payday exemption conditions (s.347.1)</legend>`;
     for (const [k, label] of PAYDAY_CONDITIONS) h += `<label for="c${id}-${k}">${esc(label)}</label><select id="c${id}-${k}" data-cond="${k}">${opts([['', 'Not sure'], ['yes', 'Yes'], ['no', 'No']], i.conditions[k] == null ? '' : i.conditions[k] ? 'yes' : 'no')}</select>`;
-    h += `</fieldset>`;
+    h += `<p class="fine">The payday exemption does not cover a loan given for a guarantee, suretyship, overdraft protection or security on property, or made as a margin loan, pawn, line of credit or credit card. Dishonoured-payment charges are left out of the $14 test only when they are $20 or less and specifically authorized under the applicable provincial law. If those facts are unknown, the exemption is marked insufficient.</p></fieldset>`;
   }
   if (i.charges.length) {
     h += `<h3>Charges found</h3>`;
@@ -176,8 +179,19 @@ function formFor(o) {
       h += `</div><p class="src">From "${esc(c.span.text)}": ${esc(CHARGE_RULES[c.kind].why)}</p>`;
     });
   }
-  h += `<div class="row"><button type="button" class="${i.confirmed ? 'ghost' : 'primary'}" data-confirm="${id}">${i.confirmed ? 'Figures confirmed' : 'Confirm these figures'}</button></div>`;
-  h += `<p class="fine">The result stays provisional until you confirm the amount advanced, the payments, the dates, and any fee categories that change which test applies.</p>`;
+  const blockers = confirmationBlockers(o);
+  const inputErrors = validateInput(i);
+  h += `<div class="row"><button type="button" class="${i.confirmed ? 'ghost' : 'primary'}" data-confirm="${id}"${blockers.length ? ' disabled' : ''}${blockers.length ? ` aria-describedby="confirmBlock${id}"` : ''}>${i.confirmed ? 'Entered figures confirmed' : 'Confirm these figures'}</button></div>`;
+  if (blockers.length) {
+    h += `<p class="provisional" id="confirmBlock${id}" data-testid="confirm-block-${id}">The result stays provisional until these are resolved: ${esc(blockers.join('; '))}.</p>`;
+  } else if (i.confirmed) {
+    h += `<p class="fine" id="confirmBlock${id}">The amount advanced, the payments and the dates you entered have been confirmed. This is not a per-field legal certification.</p>`;
+  } else {
+    h += `<p class="fine">The result stays provisional until you confirm the amount advanced, the payments and the dates, after any open number questions or conflicts have been answered.</p>`;
+  }
+  if (inputErrors.length && !blockers.some((b) => inputErrors.includes(b))) {
+    h += `<p class="provisional" data-testid="input-errors-${id}">${esc(inputErrors.join('; '))}.</p>`;
+  }
   return h + `<p class="fine">Labels by ${o.source === 'model' ? 'the on-device model' : 'keyword rules (model not loaded yet)'}.</p></div>`;
 }
 
@@ -191,7 +205,7 @@ $('#forms').addEventListener('click', (e) => {
   if (!btn) return;
   const o = state.offers[btn.dataset.confirm];
   if (!o) return;
-  o.input.confirmed = true;
+  tryConfirm(o);
   renderForms();
   recompute();
 });
@@ -233,6 +247,7 @@ function recompute() {
 
 function resultCard(o) {
   const r = o.result;
+  if (r.errors?.length) return `<div class="figure"><h3>Offer ${o.id}</h3><p class="provisional" data-testid="status-${o.id}">This offer cannot be scored until the inputs are fixed: ${esc(r.errors.join('; '))}.</p>${r.missing?.length ? `<p>Still needed: ${esc(r.missing.join(', '))}.</p>` : ''}</div>`;
   if (!r.ready) return `<div class="figure"><h3>Offer ${o.id}</h3><p>Still needed: ${esc(r.missing.join(', '))}.</p></div>`;
   const tog = r.toggles.map((t) => t.name).join(', ');
   const above = ['above_all'].includes(r.grid.verdict);
@@ -242,8 +257,8 @@ function resultCard(o) {
   if (r.charges.unusableDeposit) plain += ` ${money(r.charges.unusableDeposit)} is held back as a deposit you cannot use during the loan.`;
   const rangeTxt = r.grid.min != null ? `${r.fmt(r.grid.min)} to ${r.fmt(r.grid.max)} across ${r.grid.count.toLocaleString('en-CA')} tested scenarios` : '';
   const status = r.provisional
-    ? `<p class="provisional" data-testid="status-${o.id}">Provisional result. Confirm the amount advanced, the payments, the dates and the fee categories above before treating this as a final verdict.</p>`
-    : `<p class="fine confirmed" data-testid="status-${o.id}">Figures confirmed.</p>`;
+    ? `<p class="provisional" data-testid="status-${o.id}">Provisional result. Confirm the amount advanced, the payments and the dates above, after any open number questions or conflicts have been answered, before treating this as a final reading.</p>`
+    : `<p class="fine confirmed" data-testid="status-${o.id}">The amount advanced, payments and dates you entered have been confirmed.</p>`;
   let h = `<article class="offer-result" aria-labelledby="res${o.id}"><h3 id="res${o.id}">Offer ${o.id}</h3>${status}<p class="plain">${plain}</p><div class="figures">`;
   h += `<div class="figure${above ? ' alert' : ''}"><h3>Statutory APR estimate</h3><p class="big" data-testid="apr-${o.id}">${r.point.out.aprs.map(r.fmt).join(' / ') || 'no rate'}${r.point.in ? ` to ${r.point.in.aprs.map(r.fmt).join(' / ')}` : ''}</p>`;
   if (r.point.in) h += `<p class="fine">${r.point.out.aprs.map(r.fmt).join(', ')} with ${esc(tog)} left out, ${r.point.in.aprs.map(r.fmt).join(', ')} with it in.</p>`;
