@@ -1,5 +1,5 @@
 // Precaches every file so the app works offline after the first visit.
-const VERSION = 'apr-xray-v4';
+const VERSION = 'apr-xray-v5';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest', 'assets/icon.svg',
   'src/ui/app.js', 'src/ui/embedder.js', 'src/ui/extract.js', 'src/ui/mask.js', 'src/ui/report.js', 'src/ui/compute.js',
