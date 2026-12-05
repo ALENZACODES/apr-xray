@@ -1,6 +1,8 @@
 node_modules
 .DS_Store
 *.log
+.kiro/
+KIRO-LOG.md
 KIRO-LOG.md.bak
 DEVPOST.md
 apr-xray-demo.mp4
