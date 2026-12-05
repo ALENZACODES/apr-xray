@@ -1,6 +1,6 @@
 {
  "base": "https://alenza.dev/apr-xray/",
- "date": "2026-12-05T03:51:56.518Z",
+ "date": "2026-12-05T18:14:53.355Z",
  "results": [
   {
    "name": "page loads",
@@ -20,7 +20,7 @@
   {
    "name": "model loads from the site itself",
    "ok": true,
-   "detail": "1933 ms to ready"
+   "detail": "4448 ms to ready"
   },
   {
    "name": "browser embedding matches the training embedding",
@@ -68,6 +68,36 @@
    "detail": "You receive $3,000 and repay $5,616, or $5,928 with Loan Protection Plan."
   },
   {
+   "name": "key figures show cash, repayment and cost from one scenario",
+   "ok": true,
+   "detail": "You receive$3,000You repay$5,928Borrowing cost$2,928Scenarios tested1,462"
+  },
+  {
+   "name": "APR scale shows the tested range against the 35% line",
+   "ok": true,
+   "detail": "Estimated APR from 47.44% to 52.51% across the tested scenarios, against the 35% line."
+  },
+  {
+   "name": "adding a missed charge asks for its amount and drops the confirmation",
+   "ok": true,
+   "detail": "{\"ready\":false,\"confirmed\":false,\"n\":2,\"focus\":\"caA-1\"}"
+  },
+  {
+   "name": "a $50 up-front fee typed by the user raises the estimate and leaves it provisional",
+   "ok": true,
+   "detail": "49.07% to 53.96%"
+  },
+  {
+   "name": "the offer can be confirmed again with the added charge",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "removing the charge restores 47.58% to 52.42% and needs a new confirmation",
+   "ok": true,
+   "detail": "{\"apr\":\"47.58% to 52.42%\",\"confirmed\":false,\"n\":1}"
+  },
+  {
    "name": "Offer B: $99 fee read as an up-front fee",
    "ok": true,
    "detail": "{\"cash\":2901,\"cost\":1959,\"timing\":\"upfront\",\"kind\":\"fee\"}"
@@ -90,7 +120,7 @@
   {
    "name": "report omits offer text by default",
    "ok": true,
-   "detail": "APR X-Ray audit reportPrepared 2026-12-04 in the browser. Estimate and general information, not legal or financial advice. Draft decision tables dated December 4, 2026. Not independently reviewed by a"
+   "detail": "APR X-Ray audit reportPrepared 2026-12-05 in the browser. Estimate and general information, not legal or financial advice. Draft decision tables dated December 4, 2026. Not independently reviewed by a"
   },
   {
    "name": "report masks names and account numbers when offer text is included",
@@ -193,12 +223,13 @@
   "https://alenza.dev/apr-xray/src/ui/embedder.js",
   "https://alenza.dev/apr-xray/vendor/ort.wasm.min.mjs",
   "https://alenza.dev/apr-xray/src/reader/tokenizer.js",
-  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4=",
   "https://alenza.dev/apr-xray/models/Xenova/all-MiniLM-L6-v2/tokenizer.json",
   "https://alenza.dev/apr-xray/models/Xenova/all-MiniLM-L6-v2/onnx/model_quantized.onnx",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4=",
   "https://alenza.dev/apr-xray/vendor/ort-wasm-simd-threaded.mjs",
   "https://alenza.dev/apr-xray/vendor/ort-wasm-simd-threaded.wasm",
   "https://alenza.dev/apr-xray/index.html",
+  "https://alenza.dev/apr-xray/judges.html",
   "chrome-extension://ocbcgldcgconaapimbdehkoadpjodhdk/inline/injected.js"
  ]
 }
