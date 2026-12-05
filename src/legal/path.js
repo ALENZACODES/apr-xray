@@ -9,8 +9,46 @@ export const PAYDAY_CONDITIONS = [
   ['notBank', 'Lender is not a bank or other financial institution named in s.347.1(2)'],
   ['licensed', 'Lender is licensed or specifically authorized by the province (s.347.1(2)(b))'],
   ['designated', 'The province is designated under s.347.1(3)'],
-  ['dishonourLimit', 'Any default or dishonoured-payment charge is absent from these figures, or is $20 or less and specifically authorized under the applicable provincial law (SOR/2024-114, s.3(2))'],
 ];
+
+// SOR/2024-114, s.3(2) treats these two categories separately. The federal $20
+// condition applies only to dishonoured instruments, not to every provincially
+// authorized default charge. The app also needs to know whether such a charge
+// is already in the figures entered, because it does not strip charges on its own.
+export const PAYDAY_CHARGE_GROUPS = [
+  {
+    heading: 'Charges for defaulting in a payment (SOR/2024-114, s.3(2)(a))',
+    note: 'These are left out of the $14 test only when they are specifically authorized under the applicable provincial law. The federal $20 condition does not apply to this category.',
+    keys: [
+      ['defaultAuthorized', 'If a charge for defaulting in a payment exists, it is specifically authorized under the applicable provincial law. Choose Yes if there is no such charge.'],
+      ['defaultInFigures', 'A charge for defaulting in a payment is already included in the figures entered above.'],
+    ],
+  },
+  {
+    heading: 'Charges for a dishonoured cheque or other dishonoured instrument (SOR/2024-114, s.3(2)(b))',
+    note: 'These are left out of the $14 test only when the charge is $20 or less and specifically authorized under the applicable provincial law.',
+    keys: [
+      ['dishonourQualifies', 'If a charge for a dishonoured cheque or other dishonoured instrument exists, it is $20 or less and specifically authorized under the applicable provincial law. Choose Yes if there is no such charge.'],
+      ['dishonourInFigures', 'A charge for a dishonoured cheque or other dishonoured instrument is already included in the figures entered above.'],
+    ],
+  },
+];
+
+/** Whether entered payday costs may be too low or too high once s.3(2) charges are considered. */
+export function paydayChargeRisk(conditions = {}) {
+  const risk = (qualifies, inFigures) => ({
+    missingIncludable: qualifies !== true && inFigures !== true,
+    includedExcludable: qualifies !== false && inFigures !== false,
+  });
+  const def = risk(conditions.defaultAuthorized, conditions.defaultInFigures);
+  const nsf = risk(conditions.dishonourQualifies, conditions.dishonourInFigures);
+  return {
+    default: def,
+    dishonour: nsf,
+    costMayBeHigher: def.missingIncludable || nsf.missingIncludable,
+    costMayBeLower: def.includedExcludable || nsf.includedExcludable,
+  };
+}
 
 /**
  * facts: {product: 'instalment'|'payday'|'commercial'|'pawn'|'mortgage'|'card'|'line_of_credit'|'tax_rebate'|null,
@@ -36,7 +74,6 @@ export function legalPath(facts) {
   if (facts.termDays != null && facts.termDays > 62) failed.push('Term is over 62 days');
   if (facts.termDays == null) unknown.push('Term in days');
   for (const [k, label] of PAYDAY_CONDITIONS) {
-    if (k === 'dishonourLimit') continue;
     const v = facts.conditions?.[k];
     if (v === false) failed.push(label);
     else if (v == null) unknown.push(label);
@@ -44,33 +81,37 @@ export function legalPath(facts) {
   if (failed.length) return out('apr35', `Not an exempt payday loan (${failed.join('; ')}), so the 35% APR test applies.`, [], [SOURCES.s347, SOURCES.s3471]);
 
   // s.347.1(2)(a.1): the exemption also requires that the cost of borrowing not exceed the prescribed limit.
+  const risk = paydayChargeRisk(facts.conditions || {});
   const band = costBand(facts.totalCost);
   if (band && facts.advance > 0) {
     const low = paydayTest(facts.advance, band.min, facts.termDays);
     const high = paydayTest(facts.advance, band.max, facts.termDays);
     if (!low.within) {
-      return out('apr35', `Not an exempt payday loan (the total cost of borrowing is $${low.per100.toFixed(2)} per $100 advanced, above the $${PAYDAY_LIMIT_PER_100} limit in s.347.1(2)(a.1)), so the 35% APR test applies.`, [], [SOURCES.s347, SOURCES.s3471, SOURCES.regs]);
-    }
-    if (!high.within) {
+      if (!risk.costMayBeLower) {
+        return out('apr35', `Not an exempt payday loan (the total cost of borrowing on the figures entered is $${low.per100.toFixed(2)} per $100 advanced, above the $${PAYDAY_LIMIT_PER_100} limit in s.347.1(2)(a.1)), so the 35% APR test applies.`, [], [SOURCES.s347, SOURCES.s3471, SOURCES.regs]);
+      }
+      if (risk.default.includedExcludable) {
+        unknown.push('Whether a provincially authorized default charge already included in these figures should be left out of the $14 test (SOR/2024-114, s.3(2)(a)). This tool does not automatically strip that charge. The federal $20 condition does not apply to this category');
+      }
+      if (risk.dishonour.includedExcludable) {
+        unknown.push('Whether a dishonoured-instrument charge of $20 or less already included in these figures should be left out of the $14 test (SOR/2024-114, s.3(2)(b)). This tool does not automatically strip that charge');
+      }
+    } else if (!high.within) {
       return out('insufficient', 'Whether the payday exemption applies depends on whether unclassified add-ons count toward the cost of borrowing. At the lower cost the $14 per $100 limit is met; at the higher cost it is not (s.347.1(2)(a.1)).', ['Whether unclassified add-ons are part of the cost of borrowing'], [SOURCES.s3471, SOURCES.regs]);
+    } else {
+      if (risk.default.missingIncludable) {
+        unknown.push('Whether a charge for defaulting in a payment that is not already in these figures should count toward the $14 test (SOR/2024-114, s.3(2)(a)). The federal $20 condition does not apply to this category');
+      }
+      if (risk.dishonour.missingIncludable) {
+        unknown.push('Whether a charge for a dishonoured cheque or other dishonoured instrument that is not already in these figures should count toward the $14 test, including whether it is $20 or less and specifically authorized (SOR/2024-114, s.3(2)(b))');
+      }
     }
   } else {
     unknown.push('Total cost of borrowing against the $14 per $100 limit (s.347.1(2)(a.1))');
   }
 
-  const dishonour = facts.conditions?.dishonourLimit;
-  const dishonourMissing = 'Whether any default or dishonoured-payment charge meets the $20 and provincial-law conditions in SOR/2024-114, s.3(2)';
-  if (dishonour !== true) {
-    // A cost already over the cap has already returned apr35. Below the cap, a
-    // non-qualifying or unknown dishonoured-payment charge stops the exemption.
-    if (dishonour === false) {
-      return out('insufficient', 'A default or dishonoured-payment charge may not meet the $20 or provincial-law conditions in SOR/2024-114, s.3(2). The $14 test is not treated as met unless that charge is known to be in the figures or those conditions are met.', [dishonourMissing], [SOURCES.s3471, SOURCES.regs]);
-    }
-    unknown.push(dishonourMissing);
-  }
-
-  if (unknown.length) return out('insufficient', 'Whether the payday exemption applies depends on facts not in the offer.', unknown, [SOURCES.s3471]);
-  return out('payday14', 'Exempt payday loan: the total cost of borrowing must not exceed 14% of the amount advanced. Provincially authorized default charges, and dishonoured-payment charges of $20 or less, are left out of that test when those conditions are known (SOR/2024-114, s.3). This reading uses the figures you entered and does not automatically strip such a fee.', [], [SOURCES.s3471, SOURCES.regs]);
+  if (unknown.length) return out('insufficient', 'Whether the payday exemption applies depends on facts not in the offer.', unknown, [SOURCES.s3471, SOURCES.regs]);
+  return out('payday14', 'Exempt payday loan: the total cost of borrowing must not exceed 14% of the amount advanced. For that test, SOR/2024-114, s.3(2) leaves out a charge specifically authorized under the applicable provincial law if it is imposed for defaulting in a payment, or for a dishonoured cheque or other dishonoured instrument of $20 or less. The federal $20 condition applies only to dishonoured instruments, not to every provincially authorized default charge. This reading uses the figures you entered. It treats a qualifying charge as already left out when you said it is not in these figures, and it does not automatically strip a qualifying charge that is already included.', [], [SOURCES.s3471, SOURCES.regs]);
 }
 
 function costBand(totalCost) {

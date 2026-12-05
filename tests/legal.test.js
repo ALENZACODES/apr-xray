@@ -49,8 +49,9 @@ test('legal path: each row of the decision table', () => {
   assert.ok(unknown.missing.length >= 5);
   assert.match(unknown.missing.join(), /Total cost/);
   assert.match(unknown.missing.join(), /guarantee|security on property/i);
-  assert.match(unknown.missing.join(), /dishonoured-payment|s\.3\(2\)/i);
-  const all = { isPaydayForm: true, noSecurity: true, notBank: true, licensed: true, designated: true, dishonourLimit: true };
+  const unknownWithCost = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: {}, totalCost: 70 });
+  assert.match(unknownWithCost.missing.join(), /s\.3\(2\)/);
+  const all = { isPaydayForm: true, noSecurity: true, notBank: true, licensed: true, designated: true, defaultAuthorized: true, defaultInFigures: false, dishonourQualifies: true, dishonourInFigures: false };
   assert.equal(legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: all }).test, 'insufficient');
   assert.match(legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: all }).missing.join(), /Total cost/);
   assert.equal(legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: all, totalCost: 70 }).test, 'payday14');
@@ -66,13 +67,18 @@ test('payday cost test: $14 per $100 is within the limit, $15 is not', () => {
   assert.equal(paydayTest(500, 75, 14).within, false);
 });
 test('payday exemption fails when the cost exceeds $14 per $100, even at the exact $500 / $575 example', () => {
-  const all = { isPaydayForm: true, noSecurity: true, notBank: true, licensed: true, designated: true, dishonourLimit: true };
+  const all = { isPaydayForm: true, noSecurity: true, notBank: true, licensed: true, designated: true, defaultAuthorized: true, defaultInFigures: false, dishonourQualifies: true, dishonourInFigures: false };
   const over = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: all, totalCost: 75 });
   assert.equal(over.test, 'apr35');
   assert.match(over.reason, /s\.347\.1\(2\)\(a\.1\)|14/);
-  // Cost alone is enough to refuse the exemption when the other conditions are still unknown.
-  const unknown = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: {}, totalCost: 75 });
-  assert.equal(unknown.test, 'apr35');
+  // Cost above the cap refuses the exemption when excludable charges are known not to be in the figures, even if other payday conditions are still unknown.
+  const knownNotInFigures = { defaultAuthorized: true, defaultInFigures: false, dishonourQualifies: true, dishonourInFigures: false };
+  const overKnown = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: knownNotInFigures, totalCost: 75 });
+  assert.equal(overKnown.test, 'apr35');
+  // When those inclusion facts are unknown, over-cap is not treated as a final refusal.
+  const unclear = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: {}, totalCost: 75 });
+  assert.equal(unclear.test, 'insufficient');
+  assert.match(unclear.missing.join(), /s\.3\(2\)/);
   // Exactly at the cap remains eligible if the other conditions are met.
   assert.equal(legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: all, totalCost: 70 }).test, 'payday14');
   // One cent over the cap is not exempt.
@@ -95,7 +101,7 @@ test('an unclassified up-front add-on is shown both ways, not only the higher AP
 });
 
 test('a payday loan given for security or a guarantee is not treated as exempt', () => {
-  const all = { isPaydayForm: true, noSecurity: true, notBank: true, licensed: true, designated: true, dishonourLimit: true };
+  const all = { isPaydayForm: true, noSecurity: true, notBank: true, licensed: true, designated: true, defaultAuthorized: true, defaultInFigures: false, dishonourQualifies: true, dishonourInFigures: false };
   const secured = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: { ...all, noSecurity: false }, totalCost: 70 });
   assert.equal(secured.test, 'apr35');
   assert.match(secured.reason, /guarantee|security on property/i);
@@ -103,15 +109,47 @@ test('a payday loan given for security or a guarantee is not treated as exempt',
   assert.equal(unknownSec.test, 'insufficient');
   assert.match(unknownSec.missing.join(), /guarantee|security on property/i);
 });
-test('an unknown or non-qualifying dishonoured-payment charge blocks the payday exemption below the cap', () => {
-  const all = { isPaydayForm: true, noSecurity: true, notBank: true, licensed: true, designated: true, dishonourLimit: true };
-  const unknown = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: { ...all, dishonourLimit: null }, totalCost: 70 });
-  assert.equal(unknown.test, 'insufficient');
-  assert.match(unknown.missing.join(), /20/);
-  const over = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: { ...all, dishonourLimit: null }, totalCost: 75 });
-  assert.equal(over.test, 'apr35');
-  const nsf = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: { ...all, dishonourLimit: false }, totalCost: 70 });
-  assert.equal(nsf.test, 'insufficient');
-  assert.match(nsf.reason, /20|s\.3\(2\)/);
+test('default and dishonoured-instrument charges are asked about separately, including whether they are already in the figures', () => {
+  const all = { isPaydayForm: true, noSecurity: true, notBank: true, licensed: true, designated: true, defaultAuthorized: true, defaultInFigures: false, dishonourQualifies: true, dishonourInFigures: false };
+  const unknownNsf = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: { ...all, dishonourQualifies: null, dishonourInFigures: null }, totalCost: 70 });
+  assert.equal(unknownNsf.test, 'insufficient');
+  assert.match(unknownNsf.missing.join(), /20/);
+  assert.match(unknownNsf.missing.join(), /s\.3\(2\)\(b\)/);
+  assert.doesNotMatch(unknownNsf.missing.join(), /s\.3\(2\)\(a\)/);
+
+  const unknownDefault = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: { ...all, defaultAuthorized: null, defaultInFigures: null }, totalCost: 70 });
+  assert.equal(unknownDefault.test, 'insufficient');
+  assert.match(unknownDefault.missing.join(), /s\.3\(2\)\(a\)/);
+  assert.match(unknownDefault.missing.join(), /federal \$20 condition does not apply/);
+  assert.doesNotMatch(unknownDefault.missing.join(), /s\.3\(2\)\(b\)/);
+
+  // Over the cap, an unknown charge might already be in the figures and might have to be left out.
+  const overUnknown = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: { ...all, dishonourQualifies: null, dishonourInFigures: null }, totalCost: 75 });
+  assert.equal(overUnknown.test, 'insufficient');
+  assert.match(overUnknown.missing.join(), /already included/i);
+  assert.match(overUnknown.missing.join(), /20/);
+
+  // A qualifying default charge already in the figures can make an over-cap reading inconclusive. The $20 cap does not apply here.
+  const defaultIn = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: { ...all, defaultAuthorized: true, defaultInFigures: true }, totalCost: 75 });
+  assert.equal(defaultIn.test, 'insufficient');
+  assert.match(defaultIn.missing.join(), /s\.3\(2\)\(a\)/);
+  assert.match(defaultIn.missing.join(), /federal \$20 condition does not apply/);
+
+  // A qualifying dishonoured-instrument charge already in the figures is the same, with the $20 condition.
+  const nsfIn = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: { ...all, dishonourQualifies: true, dishonourInFigures: true }, totalCost: 75 });
+  assert.equal(nsfIn.test, 'insufficient');
+  assert.match(nsfIn.missing.join(), /s\.3\(2\)\(b\)/);
+  assert.match(nsfIn.missing.join(), /20/);
+
+  // A non-qualifying dishonoured-instrument charge not in the figures can raise a below-cap cost.
+  const nsfMissing = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: { ...all, dishonourQualifies: false, dishonourInFigures: false }, totalCost: 70 });
+  assert.equal(nsfMissing.test, 'insufficient');
+  assert.match(nsfMissing.missing.join(), /20|s\.3\(2\)\(b\)/);
+
+  // The same charge, already in a below-cap figure, does not block the exemption.
+  const nsfAlreadyIn = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: { ...all, dishonourQualifies: false, dishonourInFigures: true }, totalCost: 70 });
+  assert.equal(nsfAlreadyIn.test, 'payday14');
+
   assert.equal(legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: all, totalCost: 70 }).test, 'payday14');
+  assert.match(legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: all, totalCost: 70 }).reason, /federal \$20 condition applies only to dishonoured instruments/i);
 });

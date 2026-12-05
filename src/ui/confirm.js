@@ -27,6 +27,23 @@ export function confirmationBlockers(offer) {
   return [...new Set(blockers)];
 }
 
+export function confirmButtonState(offer) {
+  const blockers = confirmationBlockers(offer);
+  const confirmed = !!offer?.input?.confirmed && blockers.length === 0;
+  return {
+    blockers,
+    disabled: blockers.length > 0,
+    confirmed,
+    label: confirmed ? 'Entered figures confirmed' : 'Confirm these figures',
+    blockClass: blockers.length ? 'provisional' : 'fine',
+    blockText: blockers.length
+      ? `The result stays provisional until these are resolved: ${blockers.join('; ')}.`
+      : confirmed
+        ? 'The amount advanced, the payments and the dates you entered have been confirmed. This is not a per-field legal certification.'
+        : 'The result stays provisional until you confirm the amount advanced, the payments and the dates, after any open number questions or conflicts have been answered.',
+  };
+}
+
 export function tryConfirm(offer) {
   const blockers = confirmationBlockers(offer);
   if (!offer?.input) return { confirmed: false, blockers: blockers.length ? blockers : ['No offer to confirm'] };

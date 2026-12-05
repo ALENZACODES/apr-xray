@@ -3,11 +3,11 @@ import { ruleLabel, ruleCharge } from '../reader/rules.js';
 import { labelSpans, chargeText } from '../reader/model.js';
 import { ROLES, ROLE_LABEL } from '../reader/roles.js';
 import { CHARGE_RULES } from '../legal/charges.js';
-import { PAYDAY_CONDITIONS } from '../legal/path.js';
+import { PAYDAY_CONDITIONS, PAYDAY_CHARGE_GROUPS } from '../legal/path.js';
 import { REVIEW_STATUS } from '../legal/sources.js';
 import { extractFields } from './extract.js';
 import { compute, money, validateInput } from './compute.js';
-import { confirmationBlockers, tryConfirm } from './confirm.js';
+import { confirmationBlockers, confirmButtonState, tryConfirm } from './confirm.js';
 import { buildReport } from './report.js';
 import { redactionPreview } from './mask.js';
 
@@ -164,9 +164,15 @@ function formFor(o) {
   h += `<div><label for="assumeNew${id}">Offered or signed</label><select id="assumeNew${id}" data-k="assumeNew"><option value="yes"${i.assumeNew ? ' selected' : ''}>On or after Jan 1, 2025</option><option value="no"${!i.assumeNew ? ' selected' : ''}>Before Jan 1, 2025</option></select></div>`;
   h += `<div><label for="fundingStart${id}">Funding date</label><input id="fundingStart${id}" data-k="fundingStart" type="date" value="${i.fundingStart}"><p class="src">The grid also tests the next 365 days</p></div></div>`;
   if (i.product === 'payday') {
+    const condSel = (k) => `<label for="c${id}-${k}">${esc((PAYDAY_CONDITIONS.find((x) => x[0] === k) || PAYDAY_CHARGE_GROUPS.flatMap((g) => g.keys).find((x) => x[0] === k))[1])}</label><select id="c${id}-${k}" data-cond="${k}">${opts([['', 'Not sure'], ['yes', 'Yes'], ['no', 'No']], i.conditions[k] == null ? '' : i.conditions[k] ? 'yes' : 'no')}</select>`;
     h += `<fieldset class="questions"><legend>Payday exemption conditions (s.347.1)</legend>`;
-    for (const [k, label] of PAYDAY_CONDITIONS) h += `<label for="c${id}-${k}">${esc(label)}</label><select id="c${id}-${k}" data-cond="${k}">${opts([['', 'Not sure'], ['yes', 'Yes'], ['no', 'No']], i.conditions[k] == null ? '' : i.conditions[k] ? 'yes' : 'no')}</select>`;
-    h += `<p class="fine">The payday exemption does not cover a loan given for a guarantee, suretyship, overdraft protection or security on property, or made as a margin loan, pawn, line of credit or credit card. Dishonoured-payment charges are left out of the $14 test only when they are $20 or less and specifically authorized under the applicable provincial law. If those facts are unknown, the exemption is marked insufficient.</p></fieldset>`;
+    for (const [k] of PAYDAY_CONDITIONS) h += condSel(k);
+    for (const g of PAYDAY_CHARGE_GROUPS) {
+      h += `<p><strong>${esc(g.heading)}</strong></p>`;
+      for (const [k] of g.keys) h += condSel(k);
+      h += `<p class="fine">${esc(g.note)}</p>`;
+    }
+    h += `<p class="fine">The payday exemption does not cover a loan given for a guarantee, suretyship, overdraft protection or security on property, or made as a margin loan, pawn, line of credit or credit card. For the $14 test, a provincially authorized default charge is treated separately from a dishonoured-instrument charge; only the latter has a federal $20 condition (SOR/2024-114, s.3(2)). The app asks whether such a charge is already in the figures entered above or is left out of them, and it does not automatically strip a charge from those figures. If those facts are unknown, the exemption is marked insufficient.</p></fieldset>`;
   }
   if (i.charges.length) {
     h += `<h3>Charges found</h3>`;
@@ -179,18 +185,13 @@ function formFor(o) {
       h += `</div><p class="src">From "${esc(c.span.text)}": ${esc(CHARGE_RULES[c.kind].why)}</p>`;
     });
   }
-  const blockers = confirmationBlockers(o);
+  const confirmUi = confirmButtonState(o);
   const inputErrors = validateInput(i);
-  h += `<div class="row"><button type="button" class="${i.confirmed ? 'ghost' : 'primary'}" data-confirm="${id}"${blockers.length ? ' disabled' : ''}${blockers.length ? ` aria-describedby="confirmBlock${id}"` : ''}>${i.confirmed ? 'Entered figures confirmed' : 'Confirm these figures'}</button></div>`;
-  if (blockers.length) {
-    h += `<p class="provisional" id="confirmBlock${id}" data-testid="confirm-block-${id}">The result stays provisional until these are resolved: ${esc(blockers.join('; '))}.</p>`;
-  } else if (i.confirmed) {
-    h += `<p class="fine" id="confirmBlock${id}">The amount advanced, the payments and the dates you entered have been confirmed. This is not a per-field legal certification.</p>`;
-  } else {
-    h += `<p class="fine">The result stays provisional until you confirm the amount advanced, the payments and the dates, after any open number questions or conflicts have been answered.</p>`;
-  }
-  if (inputErrors.length && !blockers.some((b) => inputErrors.includes(b))) {
-    h += `<p class="provisional" data-testid="input-errors-${id}">${esc(inputErrors.join('; '))}.</p>`;
+  const extraErrors = inputErrors.filter((e) => !confirmUi.blockers.includes(e));
+  h += `<div class="row"><button type="button" class="${confirmUi.confirmed ? 'ghost' : 'primary'}" data-confirm="${id}"${confirmUi.disabled ? ' disabled' : ''}${confirmUi.blockers.length ? ` aria-describedby="confirmBlock${id}"` : ''}>${esc(confirmUi.label)}</button></div>`;
+  h += `<p class="${confirmUi.blockClass}" id="confirmBlock${id}"${confirmUi.blockers.length ? ` data-testid="confirm-block-${id}"` : ''}>${esc(confirmUi.blockText)}</p>`;
+  if (extraErrors.length) {
+    h += `<p class="provisional" data-testid="input-errors-${id}">${esc(extraErrors.join('; '))}.</p>`;
   }
   return h + `<p class="fine">Labels by ${o.source === 'model' ? 'the on-device model' : 'keyword rules (model not loaded yet)'}.</p></div>`;
 }
@@ -240,8 +241,48 @@ $('#forms').addEventListener('change', (e) => {
 });
 
 // ---------- results ----------
+function syncConfirmUi(o) {
+  const box = document.querySelector(`[data-offer="${o.id}"]`);
+  if (!box) return;
+  const ui = confirmButtonState(o);
+  const btn = box.querySelector('[data-confirm]');
+  if (btn) {
+    btn.disabled = ui.disabled;
+    btn.className = ui.confirmed ? 'ghost' : 'primary';
+    btn.textContent = ui.label;
+    if (ui.blockers.length) btn.setAttribute('aria-describedby', `confirmBlock${o.id}`);
+    else btn.removeAttribute('aria-describedby');
+  }
+  let p = box.querySelector(`#confirmBlock${o.id}`);
+  if (!p) {
+    p = document.createElement('p');
+    p.id = `confirmBlock${o.id}`;
+    const row = btn?.closest('.row');
+    if (row) row.after(p);
+    else btn?.after(p);
+  }
+  p.className = ui.blockClass;
+  p.textContent = ui.blockText;
+  if (ui.blockers.length) p.setAttribute('data-testid', `confirm-block-${o.id}`);
+  else p.removeAttribute('data-testid');
+  const extra = validateInput(o.input || {}).filter((e) => !ui.blockers.includes(e));
+  let err = box.querySelector(`[data-testid="input-errors-${o.id}"]`);
+  if (extra.length) {
+    if (!err) {
+      err = document.createElement('p');
+      err.className = 'provisional';
+      err.setAttribute('data-testid', `input-errors-${o.id}`);
+      p.after(err);
+    }
+    err.textContent = `${extra.join('; ')}.`;
+  } else if (err) {
+    err.remove();
+  }
+}
+
 function recompute() {
   for (const o of Object.values(state.offers)) o.result = compute(o.input);
+  for (const o of Object.values(state.offers)) syncConfirmUi(o);
   renderResults();
 }
 

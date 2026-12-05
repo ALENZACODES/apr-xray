@@ -96,9 +96,13 @@ export function compute(input) {
   const termDays = single ? input.termDays : Math.round(input.count * PERIOD_DAYS[input.frequency]);
   const hasPer = ch.toggles.some((t) => togglePay(t) > 0);
   const togglePer = ch.toggles.reduce((a, t) => a + togglePay(t), 0);
+  const toggleUpfront = ch.toggles.reduce((a, t) => a + toggleUp(t), 0);
   const repaidWithout = ch.totalRepaid - togglePer * input.count;
-  const costNoToggles = repaidWithout - ch.cashInHand - ch.unusableDeposit;
-  const costWith = ch.toggles.length ? ch.allInCost : null;
+  // cashInHand already nets uncertain up-front add-ons; add them back for the "without" cost.
+  const cashWithoutUpfrontToggles = ch.cashInHand + toggleUpfront;
+  const costNoToggles = repaidWithout - cashWithoutUpfrontToggles - ch.unusableDeposit;
+  const hasToggleCost = togglePer > 0 || toggleUpfront > 0;
+  const costWith = hasToggleCost ? ch.allInCost : null;
   // Payday $14-per-$100 test uses the amount advanced (gross), not cash in hand after fees.
   const paydayAdvance = input.advance;
   let payday = null;
@@ -149,7 +153,7 @@ export function compute(input) {
     charges: ch,
     cashInHand: ch.cashInHand,
     repaid: { without: repaidWithout, with: hasPer ? ch.totalRepaid : null },
-    allInCost: { without: costNoToggles, with: hasPer ? ch.allInCost : null },
+    allInCost: { without: costNoToggles, with: hasToggleCost ? ch.allInCost : null },
     toggles: ch.toggles,
     point: { out: pointOut, in: pointIn },
     grid,

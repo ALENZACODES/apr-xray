@@ -189,17 +189,39 @@ try {
   await b.waitFor(`window.__aprx.offers.A.text.includes('$575') && !!window.__aprx.offers.A.result`, 10000);
   await answer('A', { '$500': 'advance', '$575': 'payment', '14': 'term' });
   const pdOver = JSON.parse(await b.evaluate(`JSON.stringify({ready: window.__aprx.offers.A.result.ready, per100: window.__aprx.offers.A.result.payday?.per100, legal: window.__aprx.offers.A.result.legal?.test, errors: window.__aprx.offers.A.result.errors})`));
-  check('payday $500 repaid at $575 is not treated as exempt', pdOver.ready && Math.abs(pdOver.per100 - 15) < 1e-9 && pdOver.legal === 'apr35', JSON.stringify(pdOver));
+  check('payday $500 repaid at $575 is not treated as an exempt payday loan', pdOver.ready && Math.abs(pdOver.per100 - 15) < 1e-9 && pdOver.legal !== 'payday14', JSON.stringify(pdOver));
+  const pdOverKnown = JSON.parse(await b.evaluate(`(() => {
+    const o = window.__aprx.offers.A;
+    Object.assign(o.input.conditions, { defaultAuthorized: true, defaultInFigures: false, dishonourQualifies: true, dishonourInFigures: false });
+    for (const [k, v] of [['defaultAuthorized','yes'],['defaultInFigures','no'],['dishonourQualifies','yes'],['dishonourInFigures','no']]) {
+      const el = document.querySelector('#cA-' + k);
+      if (el) { el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }
+    }
+    const r = o.result;
+    return JSON.stringify({ legal: r.legal?.test, per100: r.payday?.per100 });
+  })()`));
+  check('payday $500 repaid at $575 applies the 35% test once excluded charges are known not to be in the figures', pdOverKnown.legal === 'apr35' && Math.abs(pdOverKnown.per100 - 15) < 1e-9, JSON.stringify(pdOverKnown));
   const badCount = JSON.parse(await b.evaluate(`(() => {
     const el = document.querySelector('#countA');
     el.value = '1.5';
     el.dispatchEvent(new Event('change', { bubbles: true }));
     const r = window.__aprx.offers.A.result;
     const status = document.querySelector('[data-testid="status-A"]')?.textContent || '';
-    return JSON.stringify({ ready: r.ready, errors: r.errors, status, confirmed: window.__aprx.offers.A.input.confirmed });
+    const btn = document.querySelector('[data-confirm="A"]');
+    const block = document.querySelector('#confirmBlockA, [data-testid="confirm-block-A"]')?.textContent || '';
+    return JSON.stringify({ ready: r.ready, errors: r.errors, status, confirmed: window.__aprx.offers.A.input.confirmed, disabled: btn?.disabled, block });
   })()`));
   check('fractional payment count shows an error and no verdict', badCount.ready === false && /whole number/i.test((badCount.errors || []).join(' ')) && /cannot be scored|whole number/i.test(badCount.status), JSON.stringify(badCount));
-  await b.evaluate(`(() => { const el = document.querySelector('#countA'); el.value = '1'; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  check('confirm stays disabled while the payment count is invalid', badCount.disabled === true && /whole number/i.test(badCount.block), JSON.stringify(badCount));
+  const fixedCount = JSON.parse(await b.evaluate(`(() => {
+    const el = document.querySelector('#countA');
+    el.value = '1';
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    const btn = document.querySelector('[data-confirm="A"]');
+    const block = document.querySelector('#confirmBlockA, [data-testid="confirm-block-A"]')?.textContent || '';
+    return JSON.stringify({ disabled: btn?.disabled, block, blockers: window.__aprx.confirmationBlockers(window.__aprx.offers.A), ready: window.__aprx.offers.A.result.ready });
+  })()`));
+  check('confirm button and blockers refresh after the invalid count is corrected', fixedCount.disabled === false && fixedCount.ready === true && !/whole number/i.test(fixedCount.block) && (fixedCount.blockers || []).length === 0, JSON.stringify(fixedCount));
   await b.evaluate(`document.querySelector('#results').scrollIntoView(), true`);
   await shot('5-payday');
 

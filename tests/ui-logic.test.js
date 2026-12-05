@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { findNumbers } from '../src/reader/find.js';
 import { extractFields } from '../src/ui/extract.js';
 import { compute, validateInput } from '../src/ui/compute.js';
-import { confirmationBlockers, tryConfirm } from '../src/ui/confirm.js';
+import { confirmationBlockers, confirmButtonState, tryConfirm } from '../src/ui/confirm.js';
 import { paymentForApr, LIMIT } from '../src/engine/apr.js';
 import { maskPersonal, redactionPreview } from '../src/ui/mask.js';
 import { buildReport } from '../src/ui/report.js';
@@ -102,7 +102,7 @@ test('conflicting accepted numbers are surfaced instead of keeping the highest-c
   assert.equal(f.payment.value, 575);
 });
 test('a $500 advance repaid at $575 is not treated as an exempt payday loan', () => {
-  const all = { isPaydayForm: true, noSecurity: true, notBank: true, licensed: true, designated: true, dishonourLimit: true };
+  const all = { isPaydayForm: true, noSecurity: true, notBank: true, licensed: true, designated: true, defaultAuthorized: true, defaultInFigures: false, dishonourQualifies: true, dishonourInFigures: false };
   const r = compute({ advance: 500, payment: 575, count: 1, frequency: 'single', termDays: 14, product: 'payday', charges: [], fundingStart: '2027-01-04', assumeNew: true, conditions: all, confirmed: true });
   assert.ok(Math.abs(r.payday.per100 - 15) < 1e-9);
   assert.equal(r.payday.within, false);
@@ -113,7 +113,7 @@ test('unclassified recurring add-ons are shown as a payday cost range, not dropp
   const r = compute({
     advance: 500, payment: 570, count: 1, frequency: 'single', termDays: 14, product: 'payday',
     charges: [{ kind: 'addon', amount: 10, timing: 'per_payment', required: null, name: 'Plan' }],
-    fundingStart: '2027-01-04', assumeNew: true, conditions: { isPaydayForm: true, noSecurity: true, notBank: true, licensed: true, designated: true, dishonourLimit: true },
+    fundingStart: '2027-01-04', assumeNew: true, conditions: { isPaydayForm: true, noSecurity: true, notBank: true, licensed: true, designated: true, defaultAuthorized: true, defaultInFigures: false, dishonourQualifies: true, dishonourInFigures: false },
   });
   assert.ok(r.payday.with);
   assert.ok(Math.abs(r.payday.without.per100 - 14) < 1e-9);
@@ -133,6 +133,8 @@ test('unclassified up-front add-ons change the APR both ways', () => {
   assert.ok(r.point.in.aprs[0] > r.point.out.aprs[0]);
   assert.equal(r.fmt(r.point.out.aprs[0]), '34.56%');
   assert.ok(r.point.in.aprs[0] > 0.37);
+  assert.equal(r.allInCost.without, 1860);
+  assert.equal(r.allInCost.with, 1959);
 });
 test('the result is provisional until the figures are confirmed', () => {
   const input = { advance: 3000, payment: 135, count: 36, frequency: 'monthly', product: 'instalment', charges: [], fundingStart: '2026-12-15', assumeNew: true };
@@ -197,4 +199,51 @@ test('confirmation stays off while a number question or conflict is open', () =>
   const ok = tryConfirm(ready);
   assert.equal(ok.confirmed, true);
   assert.equal(ready.input.confirmed, true);
+});
+
+test('unclassified up-front add-ons are shown as a payday cost range, not only recurring add-ons', () => {
+  const r = compute({
+    advance: 500, payment: 570, count: 1, frequency: 'single', termDays: 14, product: 'payday',
+    charges: [{ kind: 'addon', amount: 10, timing: 'upfront', required: null, name: 'Broker fee' }],
+    fundingStart: '2027-01-04', assumeNew: true, conditions: { isPaydayForm: true, noSecurity: true, notBank: true, licensed: true, designated: true, defaultAuthorized: true, defaultInFigures: false, dishonourQualifies: true, dishonourInFigures: false },
+  });
+  assert.ok(r.toggles.some((t) => t.upfront === 10));
+  assert.ok(r.payday.with);
+  assert.ok(Math.abs(r.payday.without.per100 - 14) < 1e-9);
+  assert.ok(Math.abs(r.payday.with.per100 - 16) < 1e-9);
+  assert.equal(r.allInCost.without, 70);
+  assert.equal(r.allInCost.with, 80);
+  assert.equal(r.legal.test, 'insufficient');
+});
+
+test('resolving a conflict or fixing an invalid field clears confirmation blockers', () => {
+  const readyInput = { advance: 500, payment: 575, count: 1, frequency: 'single', termDays: 14, product: 'payday', charges: [], fundingStart: '2027-01-04', assumeNew: true };
+  const conflict = {
+    labelled: [{ start: 0, text: '$500', role: 'advance', accepted: true }],
+    fields: { conflicts: [{ role: 'advance', values: [500, 550], spans: [] }] },
+    input: { ...readyInput, advance: null },
+  };
+  const before = confirmButtonState(conflict);
+  assert.equal(before.disabled, true);
+  assert.match(before.blockers.join(' '), /advance figure/i);
+  assert.match(before.blockText, /advance figure/i);
+  conflict.input.advance = 500;
+  const afterConflict = confirmButtonState(conflict);
+  assert.equal(afterConflict.disabled, false);
+  assert.deepEqual(afterConflict.blockers, []);
+  assert.equal(afterConflict.label, 'Confirm these figures');
+
+  const invalid = {
+    labelled: [{ start: 0, text: '$500', role: 'advance', accepted: true }],
+    fields: { conflicts: [] },
+    input: { ...readyInput, count: 1.5 },
+  };
+  const bad = confirmButtonState(invalid);
+  assert.equal(bad.disabled, true);
+  assert.match(bad.blockers.join(' '), /whole number/);
+  assert.match(bad.blockText, /whole number/);
+  invalid.input.count = 1;
+  const fixed = confirmButtonState(invalid);
+  assert.equal(fixed.disabled, false);
+  assert.deepEqual(fixed.blockers, []);
 });
