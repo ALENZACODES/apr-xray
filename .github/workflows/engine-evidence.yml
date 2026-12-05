@@ -1,0 +1,17 @@
+name: engine-evidence
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  engine-and-unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Independent Python reference reproduces the 30 golden vectors
+        run: python3 tools/apr_reference.py
+      - name: Unit, property and golden tests (JavaScript engine, reader, legal tables, UI logic)
+        run: node --test tests/*.test.js

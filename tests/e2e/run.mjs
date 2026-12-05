@@ -1,0 +1,177 @@
+// Headless browser checks against a served copy of the site.
+// Usage: node tests/e2e/run.mjs http://127.0.0.1:9466/ [shotsDir]
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { launch } from './cdp.mjs';
+
+const BASE = process.argv[2] || 'http://127.0.0.1:9466/';
+const SHOTS = process.argv[3] || null;
+const origin = new URL(BASE).origin;
+const results = [];
+const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail }); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`); };
+
+const b = await launch(9467);
+const requests = [];
+const consoleErrors = [];
+b.on((m) => {
+  if (m.method === 'Network.requestWillBeSent') requests.push(m.params.request.url);
+  if (m.method === 'Runtime.exceptionThrown') consoleErrors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+  if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') consoleErrors.push(m.params.entry.text);
+});
+const shot = async (name) => {
+  if (!SHOTS) return;
+  mkdirSync(SHOTS, { recursive: true });
+  const r = await b.send('Page.captureScreenshot', { format: 'png' });
+  writeFileSync(`${SHOTS}/${name}.png`, Buffer.from(r.data, 'base64'));
+};
+const setVal = (sel, v) => b.evaluate(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); el.value = ${JSON.stringify(v)}; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+const text = (sel) => b.evaluate(`document.querySelector(${JSON.stringify(sel)})?.textContent || ''`);
+
+try {
+  await b.send('Network.enable');
+  await b.send('Runtime.enable');
+  await b.send('Log.enable');
+  await b.send('Page.enable');
+  await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+  const t0 = Date.now();
+  await b.send('Page.navigate', { url: BASE });
+  await b.waitFor(`document.readyState === 'complete'`);
+  check('page loads', true);
+  await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  await b.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  check('first Tab focuses the skip link', (await b.evaluate(`document.activeElement.className`)) === 'skip');
+  // The engine works before the model: keyword rules label the sample at once.
+  await b.evaluate(`document.querySelector('[data-sample="A"]').click(), true`);
+  await b.waitFor(`!!document.querySelector('#resA') || document.querySelector('#results').textContent.includes('Still needed')`, 10000);
+  check('engine works before the model loads', true);
+  await b.waitFor(`document.querySelector('#badge-model').textContent.includes('ready')`, 120000);
+  const coldMs = Date.now() - t0;
+  check('model loads from the site itself', true, `${coldMs} ms to ready`);
+  // The browser's vector for a fixed text must match the one the heads were trained on.
+  const { embed } = await import('../../tools/embed_node.mjs');
+  const [nodeVec] = await embed(['Borrow [AMOUNT] today.']);
+  const browserVec = await b.evaluate(`window.__aprx.model(['Borrow [AMOUNT] today.']).then(v => Array.from(v[0]))`);
+  const cosine = browserVec.reduce((s, x, i) => s + x * nodeVec[i], 0);
+  check('browser embedding matches the training embedding', cosine > 0.99999, `cosine ${cosine.toFixed(7)}`);
+
+  // Offer A from the concept, funded 2026-12-15.
+  await b.evaluate(`document.querySelector('[data-sample="A"]').click(), true`);
+  await b.waitFor(`window.__aprx.offers.A?.source === 'model'`, 20000);
+  const sA = await b.evaluate(`JSON.stringify(window.__aprx.offers.A.labelled.map(s => [s.text, s.role, +s.confidence.toFixed(2), s.accepted]))`);
+  console.log('Offer A labels', sA);
+  // Answer any open question, or fix any wrong label, as a user would.
+  const answer = async (id, truth) => {
+    for (const [t, role] of Object.entries(truth)) {
+      const sp = JSON.parse(await b.evaluate(`JSON.stringify(window.__aprx.offers.${id}.labelled.find(s => s.text === ${JSON.stringify(t)}))`));
+      if (!sp.accepted || sp.role !== role) await setVal(sp.accepted ? `#l${id}-${sp.start}` : `#q${id}-${sp.start}`, role);
+    }
+  };
+  const truthA = { '$3,000': 'advance', '78': 'count', '$72': 'payment', '$4': 'addon' };
+  await answer('A', truthA);
+  await setVal('#fundingStartA', '2026-12-15');
+  await b.waitFor(`document.querySelector('[data-testid="apr-A"]')?.textContent.includes('47.58%')`, 10000).catch(() => {});
+  const aprA = await text('[data-testid="apr-A"]');
+  check('Offer A statutory estimate 47.58% to 52.42%', aprA.includes('47.58%') && aprA.includes('52.42%'), aprA);
+  const vA = await text('[data-testid="verdict-A"]');
+  check('Offer A above 35% under every assumption', vA.includes('Above 35% under every assumption'), vA);
+  const gA = await b.evaluate(`[window.__aprx.offers.A.result.grid.min, window.__aprx.offers.A.result.grid.max].map(x => (x*100).toFixed(4)).join(' ')`);
+  check('Offer A grid 47.4444% to 52.5137%', gA === '47.4444 52.5137', gA);
+  const cA = await text('[data-testid="cost-A"]');
+  check('Offer A all-in cost $2,928 with the plan', cA.includes('2,928'), cA);
+  const plainA = await text('#results .plain');
+  check('plain words first: receive $3,000, repay $5,616 or $5,928', plainA.includes('$3,000') && plainA.includes('$5,616') && plainA.includes('$5,928'), plainA);
+  await b.evaluate(`document.activeElement.blur(), document.querySelector('#h-check').scrollIntoView(), true`);
+  await shot('1-read-offer-a');
+  await b.evaluate(`document.querySelector('#h-result').scrollIntoView(), true`);
+  await shot('2-result-offer-a');
+
+  // Offer B and comparison.
+  await b.evaluate(`document.querySelector('#toggleB').click(), true`);
+  await b.evaluate(`document.querySelector('[data-sample="B"]').click(), true`);
+  await b.waitFor(`window.__aprx.offers.B?.source === 'model'`, 20000);
+  const sB = await b.evaluate(`JSON.stringify(window.__aprx.offers.B.labelled.map(s => [s.text, s.role, +s.confidence.toFixed(2), s.accepted, s.charge]))`);
+  console.log('Offer B labels', sB);
+  const truthB = { '$3,000': 'advance', '36': 'count', '$135': 'payment', '$99': 'fee' };
+  const qB = await b.evaluate(`!!document.querySelector('[data-offer="B"] .questions')`);
+  if (qB) { await b.evaluate(`document.querySelector('[data-offer="B"]').scrollIntoView(), true`); await shot('3-question-offer-b'); }
+  await answer('B', truthB);
+  await setVal('#fundingStartB', '2026-12-15');
+  const r = await b.evaluate(`JSON.stringify({cash: window.__aprx.offers.B.result.cashInHand, cost: window.__aprx.offers.B.result.allInCost.without, timing: window.__aprx.offers.B.input.charges[0]?.timing, kind: window.__aprx.offers.B.input.charges[0]?.kind})`);
+  const rb = JSON.parse(r);
+  check('Offer B: $99 fee read as an up-front fee', rb.kind === 'fee' && rb.timing === 'upfront', r);
+  check('Offer B: cash in hand $2,901 and cost $1,959', rb.cash === 2901 && rb.cost === 1959, r);
+  const cmp = await text('[data-testid="compare-line"]');
+  check('comparison: B costs $657 less', cmp.includes('$657'), cmp);
+  await b.evaluate(`document.querySelector('#compare').scrollIntoView(), true`);
+  await shot('4-compare');
+
+  // Printed report masks personal details.
+  await b.evaluate(`document.querySelector('#textA').value = 'Hi Sam Patel, account number 88213377. Borrow $3,000 today. 78 biweekly payments of $72. Loan Protection Plan, $4 per payment.', true`);
+  await b.evaluate(`document.querySelector('#readA').click(), true`);
+  await b.waitFor(`window.__aprx.offers.A.text.startsWith('Hi Sam')`, 10000);
+  await answer('A', { ...truthA, '88213377': 'other' });
+  const rep = await b.evaluate(`document.querySelector('#report').textContent`);
+  if (!rep.includes('[name]')) console.log('report text:', rep.slice(0, 400));
+  check('report masks names and account numbers', rep.includes('[name]') && rep.includes('[number]') && !rep.includes('Sam Patel') && !rep.includes('88213377'));
+  await b.send('Emulation.setEmulatedMedia', { media: 'print' });
+  await b.evaluate(`window.scrollTo(0, 0), true`);
+  await shot('6-report');
+  await b.send('Emulation.setEmulatedMedia', { media: 'screen' });
+
+  // Accessibility: axe-core rules (WCAG 2 A and AA) on the filled page.
+  const require = createRequire(import.meta.url);
+  const axeSrc = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+  await b.evaluate(axeSrc + '; true');
+  const ax = JSON.parse(await b.evaluate(`axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] }).then(r => JSON.stringify(r.violations.map(v => ({id: v.id, n: v.nodes.length, t: v.nodes[0]?.target}))))`));
+  check('axe: no WCAG 2.1 A/AA violations', ax.length === 0, JSON.stringify(ax));
+  // Keyboard: every control is reachable (none has a negative tabindex) and labelled.
+  check('no control is removed from the tab order', (await b.evaluate(`document.querySelectorAll('[tabindex="-1"]').length`)) === 0);
+  const unlabeled = await b.evaluate(`[...document.querySelectorAll('input,select,textarea')].filter(e => !e.labels?.length && !e.getAttribute('aria-label')).length`);
+  check('every form control has a label', unlabeled === 0, `${unlabeled} unlabelled`);
+
+  // Privacy: nothing left the origin.
+  // chrome-extension:// entries come from the browser's own built-in components, not the page.
+  const foreign = requests.filter((u) => !u.startsWith(origin) && !u.startsWith('data:') && !u.startsWith('blob:') && !u.startsWith('chrome-extension:'));
+  check('no request leaves the site origin', foreign.length === 0, foreign.slice(0, 3).join(' '));
+
+  // Offline: reload with the network cut and run Offer A again.
+  await b.waitFor(`document.querySelector('#badge-offline').textContent === 'Offline ready'`, 60000);
+  check('service worker reports offline ready', true);
+  await b.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  await b.send('Page.reload', { ignoreCache: false });
+  await b.waitFor(`document.readyState === 'complete' && !!document.querySelector('#readA')`, 20000);
+  await b.waitFor(`document.querySelector('#badge-model').textContent.includes('ready')`, 60000);
+  await b.evaluate(`document.querySelector('[data-sample="A"]').click(), true`);
+  await b.waitFor(`window.__aprx.offers.A?.source === 'model' && !!window.__aprx.offers.A.result`, 20000);
+  check('works offline after a reload, model included', true);
+  await b.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+
+  // Mobile width renders without horizontal scroll.
+  await b.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  const hScroll = await b.evaluate(`document.documentElement.scrollWidth > window.innerWidth + 1`);
+  check('no horizontal scroll at 390 px', !hScroll);
+  await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+
+  // Payday example for the gallery.
+  await b.evaluate(`document.querySelector('#textA').value = 'Payday advance: we lend you $500 today. Repay $570 on your next payday in 14 days.', document.querySelector('#readA').click(), true`);
+  await b.waitFor(`window.__aprx.offers.A.text.startsWith('Payday') && !!window.__aprx.offers.A.result`, 10000);
+  // A user corrects any label the model got wrong, then picks the schedule if it is not stated.
+  const pdTruth = { '$500': 'advance', '$570': 'payment', '14': 'term' };
+  await answer('A', pdTruth);
+  const pd = await b.evaluate(`JSON.stringify({ready: window.__aprx.offers.A.result.ready, per100: window.__aprx.offers.A.result.payday?.per100, legal: window.__aprx.offers.A.result.legal?.test, labels: window.__aprx.offers.A.labelled.map(s => [s.text, s.role, s.accepted])})`);
+  console.log('payday', pd);
+  check('payday example: $14 per $100 and insufficient information on unknown conditions', Math.abs(JSON.parse(pd).per100 - 14) < 1e-9 && JSON.parse(pd).legal === 'insufficient', pd);
+  await b.evaluate(`document.querySelector('#results').scrollIntoView(), true`);
+  await shot('5-payday');
+
+  check('no console errors', consoleErrors.length === 0, consoleErrors.slice(0, 3).join(' | '));
+} catch (e) {
+  check('run finished', false, e.message);
+  console.log('console errors:', consoleErrors.slice(0, 5).join(' | '));
+} finally {
+  b.close();
+}
+const failed = results.filter((r) => !r.ok).length;
+console.log(`${results.length - failed}/${results.length} browser checks passed`);
+writeFileSync(new URL('./last-run.json', import.meta.url), JSON.stringify({ base: BASE, date: new Date().toISOString(), results, requests: [...new Set(requests)] }, null, 1));
+process.exit(failed ? 1 : 0);

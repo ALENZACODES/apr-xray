@@ -1,0 +1,83 @@
+# APR X-Ray
+
+**A private borrowing-cost auditor for Canadian loan offers.** Paste an instalment or payday loan offer. APR X-Ray reads it in your browser and shows two figures kept apart: an estimate of the Criminal Code APR, and the all-in dollar cost of borrowing. Every figure traces back to your own text in a printable report.
+
+- Live app: https://alenzacodes.github.io/apr-xray/
+- Built by John Khan, Toronto, Ontario. MIT licence.
+
+![Offer A result](shots/2-result-offer-a.png)
+
+## Why
+
+Since January 1, 2025 the Criminal Code sets the criminal rate at an APR above 35% on the credit advanced ([s.347](https://laws-lois.justice.gc.ca/eng/acts/c-46/section-347.html), in force date in the [SOR/2024-114 analysis](https://gazette.gc.ca/rp-pr/p2/2024/2024-06-19/html/sor-dors114-eng.html)). Exempt payday loans have a separate limit: total cost of borrowing no more than 14% of the amount advanced, which is $14 per $100 ([SOR/2024-114, s.3](https://gazette.gc.ca/rp-pr/p2/2024/2024-06-19/html/sor-dors114-eng.html)). The same government analysis estimates over 600,000 payday borrowers in Canada in 2021.
+
+The trouble is that an offer rarely states the APR the law uses. Fees come off the advance, add-ons ride on every payment, and the payment schedule decides how time is counted. The statutory APR and the dollars you pay are different questions, and most tools blur them.
+
+## What it does
+
+1. **Find.** Code lists every amount, percentage and count in the pasted text, with its character position.
+2. **Label (AI).** A small sentence-embedding model running in the tab reads the words around each masked number and labels it: amount advanced, payment, number of payments, up-front fee, add-on, stated rate, term, or none of these. Confident labels fill the form. The rest become questions.
+3. **Sort charges (AI, then code).** The same model sorts each fee or add-on into the s.347 categories. A fixed table then decides where each category goes.
+4. **Calculate (code).** The effective annual rate i solves the equation of value on dated cash flows, and APR = 12 × ((1 + i)^(1/12) − 1). The estimate is repeated over a grid: three time conventions (equal periods, days ÷ 365, actual/actual), every funding date in the next 365 days, and each unclassified add-on in and out. The verdict comes from that range.
+5. **Which test applies (code).** A draft decision table picks the 35% APR test, the payday cost test, "out of scope" (commercial, pawn, mortgage, card, line of credit, tax refund discounting under s.347(8)), or "insufficient information" with the missing facts named.
+6. **Compare and report.** Two offers side by side on cash in hand, total repaid, all-in cost and APR. A one-page audit report ties each value, charge category and assumption to its source, with names and account numbers masked by default.
+
+The two samples in the app are fictional. Offer A, "$3,000 today. 78 biweekly payments of $72. Loan Protection Plan, $4 per payment", gives 47.58% with the plan left out and 52.42% with it in (days ÷ 365, funded December 15, 2026), above 35% across the whole grid (47.44% to 52.51%). Offer B delivers $2,901 after its $99 fee and costs $1,959 to borrow, $657 less than A without the plan. Its estimate is 37.26% (37.15% to 37.39% across the grid). Under equal periods it is 37.28% with the fee netted, and 34.58% if the fee were ignored, which would wrongly put it under the line.
+
+## The AI part, and its limits
+
+- **Model:** [Xenova/all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2) (Apache-2.0), quantized ONNX, about 23 MB, run with ONNX Runtime Web (WebAssembly). The WordPiece tokenizer and mean pooling are written in `src/reader/tokenizer.js` and tested against the reference tokenizer's ids. All files are served from this site and a content security policy limits connections to the site itself, so no key, account or server is needed and loan text never leaves the page.
+- **Same vectors everywhere:** training, evaluation and the browser all use the same WebAssembly runtime, one text at a time. The browser test checks that the page's vector for a fixed text matches the training vector (cosine 1.0000000).
+- **Heads:** two softmax classifiers on top of the embeddings, trained by `tools/train_head.mjs`. The role head sees three embeddings per number (words before, words after, wider window) and the number type. A second candidate also took the rule scores as inputs; the validation split picked the embeddings-only head. Temperature and the confidence threshold are set on a validation split built from held-out templates.
+- **The model never writes a number.** It only labels a span the finder already found, and you can change any label.
+- **Evaluation** on 36 held-out offers (166 numbers) written in other formats from the training templates ([eval/RESULTS.md](eval/RESULTS.md)):
+
+| | Keyword rules | Model head (shipped) |
+|---|---|---|
+| Labels right, every number | 63.3% | 78.9% |
+| Offers with at least one wrong fill | 34 of 36 | 11 of 36 (16 more ask a question instead) |
+| Charge category right (24 charges) | 95.8% | 100% |
+
+The head fills 78% of numbers by itself and is right on 86.9% of those, below the 95% it reached on validation, so the threshold is not as safe on new wording as I would like. Honest limits: the test offers were written by the same author as the training templates, so this is a first check, not the independent 150-offer test the project still needs. The test set has been scored three times, and the results file says why. English only.
+
+## Engine evidence
+
+- `tests/golden_vectors.json` holds 30 golden vectors: level, balloon, irregular dated, leap-year, zero-interest, negative-rate, two-rate, exactly-35% and one-cent-over cases.
+- `tools/apr_reference.py` is a separate Python standard-library solver (Newton iteration, plus an annuity bisection check on 13 vectors). It reproduces all 30.
+- The JavaScript engine reproduces all 30 to within 0.0001 percentage points, alongside unit and seeded property tests.
+- A result within a billionth of a percentage point of 35% reads "at the limit, not above it". When more than one rate fits, only non-negative rates are reported and there is no single verdict.
+- GitHub Actions runs both on every push (`.github/workflows/engine-evidence.yml`).
+
+## Privacy, offline and access
+
+- A service worker caches every file, so after one visit the app, model included, works with the network off. The browser test reloads offline and reruns Offer A.
+- The browser test logs every request and fails if any leaves the site origin (`tests/e2e/last-run.json`).
+- axe-core reports no WCAG 2.1 A or AA violations. Every control has a label, a skip link comes first, and colours are Penn Blue #011F5B and Penn Red #990000 on white. It works at 390 px width without sideways scrolling.
+
+## Built with Kiro specs
+
+The plan lives in `.kiro/`: steering files (product, tech, structure) and one spec, `.kiro/specs/apr-xray/`, with EARS requirements, a design with correctness properties, and a task list with a status table. Kiro wrote the spec from the steering files and implemented the engine tasks (dates, solver, grid, golden and property tests) against the golden vectors. `KIRO-LOG.md` records each run.
+
+## Run it
+
+```
+python3 -m http.server 8000        # then open http://localhost:8000/
+node --test tests/*.test.js        # unit, property and golden tests
+python3 tools/apr_reference.py     # independent reference
+node tests/e2e/run.mjs http://localhost:8000/   # headless Chrome checks (needs google-chrome and npm i axe-core)
+```
+
+Retraining and evaluation need nothing beyond Node: `node tools/make_train.mjs && node tools/train_head.mjs && node eval/run_eval.mjs`.
+
+## What it is not
+
+An estimate and general information, not legal or financial advice. Under s.347(4) a court can rely on an actuary's certificate for the rate. The decision tables are drafts dated December 4, 2026 and have not been reviewed by a lawyer or an actuary. Agreements made before January 1, 2025 fall under transition rules the tool does not apply. Out of scope: commercial, pawn, mortgage, credit card, line of credit and tax refund discounting.
+
+## Sources
+
+- Criminal Code, section 347: https://laws-lois.justice.gc.ca/eng/acts/c-46/section-347.html
+- Criminal Code, section 347.1: https://laws-lois.justice.gc.ca/eng/acts/c-46/section-347.1.html
+- Criminal Interest Rate Regulations, SOR/2024-114, with the Regulatory Impact Analysis Statement: https://gazette.gc.ca/rp-pr/p2/2024/2024-06-19/html/sor-dors114-eng.html
+- Model card: https://huggingface.co/Xenova/all-MiniLM-L6-v2
+
+All pages read on December 4, 2026.

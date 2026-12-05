@@ -1,0 +1,562 @@
+{
+ "note": "APR in percent. Advance positive at t=0, payments negative. Conventions: equal = k/periods-per-year; days365 = days/365; actual = actual/actual by calendar year. Monthly dates fall on the funding day or the month's last day when shorter.",
+ "vectors": [
+  {
+   "id": "G01",
+   "description": "Offer A, plan left out",
+   "received": 3000,
+   "payments": [
+    {
+     "count": 78,
+     "amount": 72
+    }
+   ],
+   "frequency": "biweekly",
+   "convention": "days365",
+   "funded": "2026-12-15",
+   "expected_apr_pct": [
+    47.5773
+   ],
+   "expected_verdict": "above"
+  },
+  {
+   "id": "G02",
+   "description": "Offer A, plan left out, low end of grid",
+   "received": 3000,
+   "payments": [
+    {
+     "count": 78,
+     "amount": 72
+    }
+   ],
+   "frequency": "biweekly",
+   "convention": "equal",
+   "expected_apr_pct": [
+    47.4444
+   ],
+   "expected_verdict": "above"
+  },
+  {
+   "id": "G03",
+   "description": "Offer A, plan included",
+   "received": 3000,
+   "payments": [
+    {
+     "count": 78,
+     "amount": 76
+    }
+   ],
+   "frequency": "biweekly",
+   "convention": "days365",
+   "funded": "2026-12-15",
+   "expected_apr_pct": [
+    52.4232
+   ],
+   "expected_verdict": "above"
+  },
+  {
+   "id": "G04",
+   "description": "Offer A, plan included",
+   "received": 3000,
+   "payments": [
+    {
+     "count": 78,
+     "amount": 76
+    }
+   ],
+   "frequency": "biweekly",
+   "convention": "actual",
+   "funded": "2026-12-15",
+   "expected_apr_pct": [
+    52.4633
+   ],
+   "expected_verdict": "above"
+  },
+  {
+   "id": "G05",
+   "description": "Offer A, plan included, high end of grid",
+   "received": 3000,
+   "payments": [
+    {
+     "count": 78,
+     "amount": 76
+    }
+   ],
+   "frequency": "biweekly",
+   "convention": "actual",
+   "funded": "2027-12-14",
+   "expected_apr_pct": [
+    52.5137
+   ],
+   "expected_verdict": "above"
+  },
+  {
+   "id": "G06",
+   "description": "Offer B with the set-up fee ignored",
+   "received": 3000,
+   "payments": [
+    {
+     "count": 36,
+     "amount": 135
+    }
+   ],
+   "frequency": "monthly",
+   "convention": "equal",
+   "expected_apr_pct": [
+    34.5824
+   ],
+   "expected_verdict": "below"
+  },
+  {
+   "id": "G07",
+   "description": "Offer B, fee netted from the advance",
+   "received": 2901,
+   "payments": [
+    {
+     "count": 36,
+     "amount": 135
+    }
+   ],
+   "frequency": "monthly",
+   "convention": "equal",
+   "expected_apr_pct": [
+    37.2799
+   ],
+   "expected_verdict": "above"
+  },
+  {
+   "id": "G08",
+   "description": "Offer B low end of grid",
+   "received": 2901,
+   "payments": [
+    {
+     "count": 36,
+     "amount": 135
+    }
+   ],
+   "frequency": "monthly",
+   "convention": "days365",
+   "funded": "2027-03-01",
+   "expected_apr_pct": [
+    37.1518
+   ],
+   "expected_verdict": "above"
+  },
+  {
+   "id": "G09",
+   "description": "Offer B high end of grid",
+   "received": 2901,
+   "payments": [
+    {
+     "count": 36,
+     "amount": 135
+    }
+   ],
+   "frequency": "monthly",
+   "convention": "actual",
+   "funded": "2027-02-28",
+   "expected_apr_pct": [
+    37.3894
+   ],
+   "expected_verdict": "above"
+  },
+  {
+   "id": "G10",
+   "description": "Line-priced sample",
+   "received": 3000,
+   "payments": [
+    {
+     "count": 36,
+     "amount": 135.7
+    }
+   ],
+   "frequency": "monthly",
+   "convention": "equal",
+   "expected_apr_pct": [
+    34.9952
+   ],
+   "expected_verdict": "below"
+  },
+  {
+   "id": "G11",
+   "description": "Line-priced low end",
+   "received": 3000,
+   "payments": [
+    {
+     "count": 36,
+     "amount": 135.7
+    }
+   ],
+   "frequency": "monthly",
+   "convention": "days365",
+   "funded": "2027-03-01",
+   "expected_apr_pct": [
+    34.8758
+   ],
+   "expected_verdict": "below"
+  },
+  {
+   "id": "G12",
+   "description": "Line-priced high end",
+   "received": 3000,
+   "payments": [
+    {
+     "count": 36,
+     "amount": 135.7
+    }
+   ],
+   "frequency": "monthly",
+   "convention": "actual",
+   "funded": "2027-02-28",
+   "expected_apr_pct": [
+    35.0963
+   ],
+   "expected_verdict": "above"
+  },
+  {
+   "id": "G13",
+   "description": "Month-end anchored schedule",
+   "received": 3000,
+   "payments": [
+    {
+     "count": 36,
+     "amount": 135.7
+    }
+   ],
+   "frequency": "monthly",
+   "convention": "days365",
+   "funded": "2027-01-31",
+   "expected_apr_pct": [
+    35.0627
+   ],
+   "expected_verdict": "above"
+  },
+  {
+   "id": "G14",
+   "description": "Weekly instalment",
+   "received": 1000,
+   "payments": [
+    {
+     "count": 52,
+     "amount": 24.5
+    }
+   ],
+   "frequency": "weekly",
+   "convention": "equal",
+   "expected_apr_pct": [
+    50.5544
+   ],
+   "expected_verdict": "above"
+  },
+  {
+   "id": "G15",
+   "description": "Weekly instalment, dated",
+   "received": 1000,
+   "payments": [
+    {
+     "count": 52,
+     "amount": 24.5
+    }
+   ],
+   "frequency": "weekly",
+   "convention": "days365",
+   "funded": "2027-01-04",
+   "expected_apr_pct": [
+    50.6962
+   ],
+   "expected_verdict": "above"
+  },
+  {
+   "id": "G16",
+   "description": "Short instalment",
+   "received": 500,
+   "payments": [
+    {
+     "count": 6,
+     "amount": 95
+    }
+   ],
+   "frequency": "monthly",
+   "convention": "equal",
+   "expected_apr_pct": [
+    46.5265
+   ],
+   "expected_verdict": "above"
+  },
+  {
+   "id": "G17",
+   "description": "Five-year instalment",
+   "received": 10000,
+   "payments": [
+    {
+     "count": 60,
+     "amount": 330
+    }
+   ],
+   "frequency": "monthly",
+   "convention": "equal",
+   "expected_apr_pct": [
+    31.0479
+   ],
+   "expected_verdict": "below"
+  },
+  {
+   "id": "G18",
+   "description": "Fee netted, still below",
+   "received": 4750,
+   "payments": [
+    {
+     "count": 48,
+     "amount": 175
+    }
+   ],
+   "frequency": "monthly",
+   "convention": "equal",
+   "expected_apr_pct": [
+    31.4294
+   ],
+   "expected_verdict": "below"
+  },
+  {
+   "id": "G19",
+   "description": "Same loan, no fee",
+   "received": 5000,
+   "payments": [
+    {
+     "count": 48,
+     "amount": 175
+    }
+   ],
+   "frequency": "monthly",
+   "convention": "equal",
+   "expected_apr_pct": [
+    28.2581
+   ],
+   "expected_verdict": "below"
+  },
+  {
+   "id": "G20",
+   "description": "Zero interest",
+   "received": 1200,
+   "payments": [
+    {
+     "count": 12,
+     "amount": 100
+    }
+   ],
+   "frequency": "monthly",
+   "convention": "equal",
+   "expected_apr_pct": [
+    0.0
+   ],
+   "expected_verdict": "below"
+  },
+  {
+   "id": "G21",
+   "description": "Balloon payment",
+   "received": 3000,
+   "payments": [
+    {
+     "count": 11,
+     "amount": 100
+    },
+    {
+     "count": 1,
+     "amount": 3000
+    }
+   ],
+   "frequency": "monthly",
+   "convention": "equal",
+   "expected_apr_pct": [
+    37.1975
+   ],
+   "expected_verdict": "above"
+  },
+  {
+   "id": "G22",
+   "description": "Irregular dated payments",
+   "received": 2000,
+   "funded": "2027-01-15",
+   "convention": "days365",
+   "dated_payments": [
+    [
+     "2027-02-01",
+     150
+    ],
+    [
+     "2027-02-15",
+     150
+    ],
+    [
+     "2027-03-15",
+     300
+    ],
+    [
+     "2027-05-01",
+     500
+    ],
+    [
+     "2027-07-01",
+     500
+    ],
+    [
+     "2027-10-01",
+     700
+    ]
+   ],
+   "expected_apr_pct": [
+    35.5718
+   ],
+   "expected_verdict": "above"
+  },
+  {
+   "id": "G23",
+   "description": "Leap year, actual/actual",
+   "received": 1000,
+   "payments": [
+    {
+     "count": 26,
+     "amount": 45
+    }
+   ],
+   "frequency": "biweekly",
+   "convention": "actual",
+   "funded": "2028-02-15",
+   "expected_apr_pct": [
+    31.585
+   ],
+   "expected_verdict": "below"
+  },
+  {
+   "id": "G24",
+   "description": "Leap year, days/365",
+   "received": 1000,
+   "payments": [
+    {
+     "count": 26,
+     "amount": 45
+    }
+   ],
+   "frequency": "biweekly",
+   "convention": "days365",
+   "funded": "2028-02-15",
+   "expected_apr_pct": [
+    31.4991
+   ],
+   "expected_verdict": "below"
+  },
+  {
+   "id": "G25",
+   "description": "14-day payday loan",
+   "received": 500,
+   "payments": [
+    {
+     "count": 1,
+     "amount": 570
+    }
+   ],
+   "frequency": "single",
+   "days": 14,
+   "funded": "2027-01-04",
+   "convention": "days365",
+   "expected_apr_pct": [
+    395.1951
+   ],
+   "expected_verdict": "above"
+  },
+  {
+   "id": "G26",
+   "description": "14-day payday loan",
+   "received": 500,
+   "payments": [
+    {
+     "count": 1,
+     "amount": 575
+    }
+   ],
+   "frequency": "single",
+   "days": 14,
+   "funded": "2027-01-04",
+   "convention": "days365",
+   "expected_apr_pct": [
+    425.7529
+   ],
+   "expected_verdict": "above"
+  },
+  {
+   "id": "G27",
+   "description": "Payment priced exactly at 35% APR (unrounded)",
+   "received": 3000,
+   "payments": [
+    {
+     "count": 36,
+     "amount": 135.7081239653066
+    }
+   ],
+   "frequency": "monthly",
+   "convention": "equal",
+   "expected_apr_pct": [
+    35.0
+   ],
+   "expected_verdict": "at_limit"
+  },
+  {
+   "id": "G28",
+   "description": "One cent over the line",
+   "received": 3000,
+   "payments": [
+    {
+     "count": 36,
+     "amount": 135.71
+    }
+   ],
+   "frequency": "monthly",
+   "convention": "equal",
+   "expected_apr_pct": [
+    35.0011
+   ],
+   "expected_verdict": "above"
+  },
+  {
+   "id": "G29",
+   "description": "Sign-changing flows with two rates",
+   "flows": [
+    [
+     1000,
+     0
+    ],
+    [
+     -2300,
+     1
+    ],
+    [
+     1320,
+     2
+    ]
+   ],
+   "convention": "equal",
+   "expected_apr_pct": [
+    9.569,
+    18.3714
+   ],
+   "expected_verdict": "multiple"
+  },
+  {
+   "id": "G30",
+   "description": "Repays less than received; single negative rate",
+   "received": 3000,
+   "payments": [
+    {
+     "count": 24,
+     "amount": 120
+    }
+   ],
+   "frequency": "monthly",
+   "convention": "equal",
+   "expected_apr_pct": [
+    -3.8884
+   ],
+   "expected_verdict": "below"
+  }
+ ]
+}

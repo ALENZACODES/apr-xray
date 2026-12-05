@@ -1,0 +1,10 @@
+{
+  "name": "apr-xray",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "author": "John Khan",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

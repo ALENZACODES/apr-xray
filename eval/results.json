@@ -1,0 +1,513 @@
+{
+ "commit": "9eccca0",
+ "date": "2026-12-04",
+ "testSet": {
+  "offers": 36,
+  "numbers": 166,
+  "chargeSpans": 24
+ },
+ "roleAccuracy": {
+  "rules": 0.6325301204819277,
+  "modelOnly": 0.7891566265060241,
+  "shipped": 0.7891566265060241
+ },
+ "roleMacroF1": {
+  "rules": 0.6797241176902193,
+  "modelOnly": 0.7897017256156711,
+  "shipped": 0.7897017256156711
+ },
+ "shippedHead": "model",
+ "threshold": 0.72,
+ "temperature": 0.75,
+ "abstention": {
+  "acceptedShare": 0.7831325301204819,
+  "acceptedAccuracy": 0.8692307692307693
+ },
+ "perRole": {
+  "rules": {
+   "advance": {
+    "support": 36,
+    "precision": 0.7407407407407407,
+    "recall": 0.5555555555555556,
+    "f1": 0.634920634920635
+   },
+   "payment": {
+    "support": 36,
+    "precision": 0.8695652173913043,
+    "recall": 0.5555555555555556,
+    "f1": 0.6779661016949152
+   },
+   "count": {
+    "support": 27,
+    "precision": 0.9333333333333333,
+    "recall": 0.5185185185185185,
+    "f1": 0.6666666666666667
+   },
+   "fee": {
+    "support": 14,
+    "precision": 0.5238095238095238,
+    "recall": 0.7857142857142857,
+    "f1": 0.6285714285714286
+   },
+   "addon": {
+    "support": 10,
+    "precision": 0.6666666666666666,
+    "recall": 0.8,
+    "f1": 0.7272727272727272
+   },
+   "rate": {
+    "support": 4,
+    "precision": 0.8,
+    "recall": 1,
+    "f1": 0.888888888888889
+   },
+   "term": {
+    "support": 9,
+    "precision": 0.5625,
+    "recall": 1,
+    "f1": 0.72
+   },
+   "other": {
+    "support": 30,
+    "precision": 0.40425531914893614,
+    "recall": 0.6333333333333333,
+    "f1": 0.49350649350649345
+   }
+  },
+  "modelOnly": {
+   "advance": {
+    "support": 36,
+    "precision": 0.9333333333333333,
+    "recall": 0.7777777777777778,
+    "f1": 0.8484848484848485
+   },
+   "payment": {
+    "support": 36,
+    "precision": 0.7608695652173914,
+    "recall": 0.9722222222222222,
+    "f1": 0.853658536585366
+   },
+   "count": {
+    "support": 27,
+    "precision": 0.7333333333333333,
+    "recall": 0.8148148148148148,
+    "f1": 0.7719298245614035
+   },
+   "fee": {
+    "support": 14,
+    "precision": 0.7647058823529411,
+    "recall": 0.9285714285714286,
+    "f1": 0.8387096774193549
+   },
+   "addon": {
+    "support": 10,
+    "precision": 1,
+    "recall": 0.6,
+    "f1": 0.7499999999999999
+   },
+   "rate": {
+    "support": 4,
+    "precision": 0.8,
+    "recall": 1,
+    "f1": 0.888888888888889
+   },
+   "term": {
+    "support": 9,
+    "precision": 0.6428571428571429,
+    "recall": 1,
+    "f1": 0.782608695652174
+   },
+   "other": {
+    "support": 30,
+    "precision": 0.7777777777777778,
+    "recall": 0.4666666666666667,
+    "f1": 0.5833333333333334
+   }
+  },
+  "shipped": {
+   "advance": {
+    "support": 36,
+    "precision": 0.9333333333333333,
+    "recall": 0.7777777777777778,
+    "f1": 0.8484848484848485
+   },
+   "payment": {
+    "support": 36,
+    "precision": 0.7608695652173914,
+    "recall": 0.9722222222222222,
+    "f1": 0.853658536585366
+   },
+   "count": {
+    "support": 27,
+    "precision": 0.7333333333333333,
+    "recall": 0.8148148148148148,
+    "f1": 0.7719298245614035
+   },
+   "fee": {
+    "support": 14,
+    "precision": 0.7647058823529411,
+    "recall": 0.9285714285714286,
+    "f1": 0.8387096774193549
+   },
+   "addon": {
+    "support": 10,
+    "precision": 1,
+    "recall": 0.6,
+    "f1": 0.7499999999999999
+   },
+   "rate": {
+    "support": 4,
+    "precision": 0.8,
+    "recall": 1,
+    "f1": 0.888888888888889
+   },
+   "term": {
+    "support": 9,
+    "precision": 0.6428571428571429,
+    "recall": 1,
+    "f1": 0.782608695652174
+   },
+   "other": {
+    "support": 30,
+    "precision": 0.7777777777777778,
+    "recall": 0.4666666666666667,
+    "f1": 0.5833333333333334
+   }
+  }
+ },
+ "reliability": [
+  {
+   "range": "0.00-0.50",
+   "n": 14,
+   "meanConfidence": 0.41893576868076127,
+   "accuracy": 0.42857142857142855
+  },
+  {
+   "range": "0.50-0.70",
+   "n": 21,
+   "meanConfidence": 0.6028919272961458,
+   "accuracy": 0.5714285714285714
+  },
+  {
+   "range": "0.70-0.85",
+   "n": 24,
+   "meanConfidence": 0.7936932826206893,
+   "accuracy": 0.75
+  },
+  {
+   "range": "0.85-0.95",
+   "n": 30,
+   "meanConfidence": 0.8982831329103581,
+   "accuracy": 0.8333333333333334
+  },
+  {
+   "range": "0.95-1.00",
+   "n": 77,
+   "meanConfidence": 0.9829586825024292,
+   "accuracy": 0.9090909090909091
+  }
+ ],
+ "wholeOffer": {
+  "rules": {
+   "right": 2,
+   "asked": 0,
+   "wrong": 34
+  },
+  "modelOnly": {
+   "right": 12,
+   "asked": 0,
+   "wrong": 24
+  },
+  "shippedWithQuestions": {
+   "right": 9,
+   "asked": 16,
+   "wrong": 11
+  }
+ },
+ "chargeAccuracy": {
+  "rules": 0.9583333333333334,
+  "model": 1
+ },
+ "errors": [
+  {
+   "offer": 0,
+   "number": "$98.40",
+   "truth": "payment",
+   "predicted": "other",
+   "confidence": 0.563,
+   "asked": true
+  },
+  {
+   "offer": 2,
+   "number": "$1,500",
+   "truth": "other",
+   "predicted": "advance",
+   "confidence": 0.7,
+   "asked": true
+  },
+  {
+   "offer": 4,
+   "number": "20",
+   "truth": "count",
+   "predicted": "term",
+   "confidence": 0.917,
+   "asked": false
+  },
+  {
+   "offer": 4,
+   "number": "12,000",
+   "truth": "other",
+   "predicted": "count",
+   "confidence": 0.68,
+   "asked": true
+  },
+  {
+   "offer": 5,
+   "number": "2219",
+   "truth": "other",
+   "predicted": "count",
+   "confidence": 0.969,
+   "asked": false
+  },
+  {
+   "offer": 6,
+   "number": "4.8",
+   "truth": "other",
+   "predicted": "count",
+   "confidence": 0.572,
+   "asked": true
+  },
+  {
+   "offer": 8,
+   "number": "$2,000",
+   "truth": "advance",
+   "predicted": "other",
+   "confidence": 0.675,
+   "asked": true
+  },
+  {
+   "offer": 12,
+   "number": "14",
+   "truth": "count",
+   "predicted": "term",
+   "confidence": 0.902,
+   "asked": false
+  },
+  {
+   "offer": 12,
+   "number": "$2",
+   "truth": "addon",
+   "predicted": "payment",
+   "confidence": 0.994,
+   "asked": false
+  },
+  {
+   "offer": 13,
+   "number": "$8,000",
+   "truth": "advance",
+   "predicted": "other",
+   "confidence": 0.37,
+   "asked": true
+  },
+  {
+   "offer": 14,
+   "number": "$3,600",
+   "truth": "advance",
+   "predicted": "fee",
+   "confidence": 0.333,
+   "asked": true
+  },
+  {
+   "offer": 15,
+   "number": "$2,750",
+   "truth": "advance",
+   "predicted": "fee",
+   "confidence": 0.369,
+   "asked": true
+  },
+  {
+   "offer": 16,
+   "number": "$1,250",
+   "truth": "advance",
+   "predicted": "payment",
+   "confidence": 0.947,
+   "asked": false
+  },
+  {
+   "offer": 16,
+   "number": "$45",
+   "truth": "other",
+   "predicted": "fee",
+   "confidence": 0.913,
+   "asked": false
+  },
+  {
+   "offer": 17,
+   "number": "$1,140",
+   "truth": "other",
+   "predicted": "payment",
+   "confidence": 0.844,
+   "asked": false
+  },
+  {
+   "offer": 17,
+   "number": "one",
+   "truth": "other",
+   "predicted": "term",
+   "confidence": 0.309,
+   "asked": true
+  },
+  {
+   "offer": 18,
+   "number": "78",
+   "truth": "count",
+   "predicted": "other",
+   "confidence": 0.462,
+   "asked": true
+  },
+  {
+   "offer": 20,
+   "number": "28",
+   "truth": "count",
+   "predicted": "term",
+   "confidence": 0.968,
+   "asked": false
+  },
+  {
+   "offer": 20,
+   "number": "$3.80",
+   "truth": "addon",
+   "predicted": "payment",
+   "confidence": 0.738,
+   "asked": false
+  },
+  {
+   "offer": 21,
+   "number": "$56",
+   "truth": "other",
+   "predicted": "payment",
+   "confidence": 0.341,
+   "asked": true
+  },
+  {
+   "offer": 22,
+   "number": "1",
+   "truth": "other",
+   "predicted": "count",
+   "confidence": 0.817,
+   "asked": false
+  },
+  {
+   "offer": 22,
+   "number": "2",
+   "truth": "other",
+   "predicted": "count",
+   "confidence": 0.577,
+   "asked": true
+  },
+  {
+   "offer": 22,
+   "number": "3",
+   "truth": "other",
+   "predicted": "count",
+   "confidence": 0.854,
+   "asked": false
+  },
+  {
+   "offer": 23,
+   "number": "$9.99",
+   "truth": "addon",
+   "predicted": "payment",
+   "confidence": 0.719,
+   "asked": true
+  },
+  {
+   "offer": 24,
+   "number": "$30",
+   "truth": "fee",
+   "predicted": "payment",
+   "confidence": 0.784,
+   "asked": false
+  },
+  {
+   "offer": 25,
+   "number": "$15,000",
+   "truth": "other",
+   "predicted": "advance",
+   "confidence": 0.977,
+   "asked": false
+  },
+  {
+   "offer": 25,
+   "number": "$3,500",
+   "truth": "advance",
+   "predicted": "payment",
+   "confidence": 0.629,
+   "asked": true
+  },
+  {
+   "offer": 25,
+   "number": "40",
+   "truth": "count",
+   "predicted": "term",
+   "confidence": 0.989,
+   "asked": false
+  },
+  {
+   "offer": 26,
+   "number": "$2,300",
+   "truth": "advance",
+   "predicted": "fee",
+   "confidence": 0.535,
+   "asked": true
+  },
+  {
+   "offer": 27,
+   "number": "0%",
+   "truth": "other",
+   "predicted": "rate",
+   "confidence": 0.998,
+   "asked": false
+  },
+  {
+   "offer": 27,
+   "number": "30",
+   "truth": "other",
+   "predicted": "count",
+   "confidence": 0.418,
+   "asked": true
+  },
+  {
+   "offer": 27,
+   "number": "$1,100",
+   "truth": "advance",
+   "predicted": "payment",
+   "confidence": 0.995,
+   "asked": false
+  },
+  {
+   "offer": 28,
+   "number": "15",
+   "truth": "other",
+   "predicted": "count",
+   "confidence": 0.788,
+   "asked": false
+  },
+  {
+   "offer": 34,
+   "number": "$25",
+   "truth": "other",
+   "predicted": "payment",
+   "confidence": 0.415,
+   "asked": true
+  },
+  {
+   "offer": 35,
+   "number": "$4.50",
+   "truth": "addon",
+   "predicted": "payment",
+   "confidence": 0.521,
+   "asked": true
+  }
+ ]
+}

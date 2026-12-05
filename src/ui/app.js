@@ -1,0 +1,250 @@
+import { findNumbers } from '../reader/find.js';
+import { ruleLabel, ruleCharge } from '../reader/rules.js';
+import { labelSpans, chargeText } from '../reader/model.js';
+import { ROLES, ROLE_LABEL } from '../reader/roles.js';
+import { CHARGE_RULES } from '../legal/charges.js';
+import { PAYDAY_CONDITIONS } from '../legal/path.js';
+import { REVIEW_STATUS } from '../legal/sources.js';
+import { extractFields } from './extract.js';
+import { compute, money } from './compute.js';
+import { buildReport } from './report.js';
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const SAMPLES = {
+  A: '$3,000 today. 78 biweekly payments of $72. Loan Protection Plan, $4 per payment.',
+  B: '$3,000. 36 monthly payments of $135. $99 set-up fee deducted.',
+};
+const FREQS = [['weekly', 'Weekly'], ['biweekly', 'Every two weeks'], ['semimonthly', 'Twice a month'], ['monthly', 'Monthly'], ['single', 'One payment']];
+const PRODUCTS = [['instalment', 'Consumer instalment loan'], ['payday', 'Payday loan'], ['line_of_credit', 'Line of credit'], ['card', 'Credit card'], ['mortgage', 'Mortgage'], ['pawn', 'Pawn loan'], ['commercial', 'Business loan'], ['tax_rebate', 'Tax refund discounting']];
+
+const state = { model: null, heads: null, offers: {} };
+const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+window.__aprx = state; // read by the browser tests
+
+$('#reviewStatus').textContent = REVIEW_STATUS;
+
+// ---------- model loading (the engine and manual form work before this finishes) ----------
+async function loadModel() {
+  const badge = $('#badge-model');
+  try {
+    const heads = await (await fetch(new URL('../../models/heads.json', import.meta.url))).json();
+    const { loadEmbedder } = await import('./embedder.js');
+    const embed = await loadEmbedder();
+    await embed(['warm up']);
+    state.heads = heads;
+    state.model = embed;
+    badge.textContent = 'Model: ready, on this device';
+    badge.classList.add('ok');
+    for (const id of Object.keys(state.offers)) if (state.offers[id].source === 'rules') await read(id);
+  } catch (e) {
+    console.error(e);
+    badge.textContent = 'Model: unavailable, using keyword rules';
+  }
+}
+
+// ---------- reading ----------
+async function label(text) {
+  const spans = findNumbers(text);
+  if (state.model) {
+    const out = await labelSpans(text, spans, state.model, state.heads.role, state.heads.charge);
+    return { spans: out, source: 'model' };
+  }
+  return {
+    spans: spans.map((s) => {
+      const r = ruleLabel(text, s);
+      const c = r.role === 'fee' || r.role === 'addon' ? ruleCharge(chargeText(text, s)) : {};
+      return { ...s, role: r.role, confidence: r.confidence, accepted: r.confidence >= 0.5, source: 'rules', charge: c.charge, chargeAccepted: true };
+    }),
+    source: 'rules',
+  };
+}
+
+async function read(id) {
+  const text = $(`#text${id}`).value.trim();
+  if (!text) { $(`#text${id}`).focus(); return; }
+  const { spans, source } = await label(text);
+  const prev = state.offers[id];
+  const o = { id, text, spans, source, answers: {}, input: { fundingStart: prev?.input.fundingStart || todayIso(), assumeNew: true, conditions: {} } };
+  state.offers[id] = o;
+  deriveFields(o);
+  renderForms();
+  recompute();
+}
+
+function deriveFields(o) {
+  const spans = o.spans.map((s) => (o.answers[s.start] ? { ...s, role: o.answers[s.start], accepted: true, confirmed: true } : s));
+  o.labelled = spans;
+  const f = extractFields(o.text, spans);
+  o.fields = f;
+  const keep = o.input;
+  o.input = {
+    advance: f.advance?.value ?? null,
+    payment: f.payment?.value ?? null,
+    count: f.count?.value ?? null,
+    frequency: f.frequency,
+    termDays: f.termDays?.value ?? null,
+    product: f.product,
+    charges: f.charges.map((c) => ({ ...c, required: keep.charges?.find((k) => k.span?.start === c.span.start)?.required ?? null })),
+    fundingStart: keep.fundingStart,
+    assumeNew: keep.assumeNew,
+    conditions: keep.conditions || {},
+  };
+}
+
+// ---------- form ----------
+function marked(o) {
+  let h = '', last = 0;
+  for (const s of o.labelled) {
+    h += esc(o.text.slice(last, s.start));
+    const ask = !s.accepted;
+    const lab = ask ? 'check' : s.role === 'other' ? '' : ROLE_LABEL[s.role];
+    h += `<mark data-role="${s.role}" class="${ask ? 'ask' : ''}" title="${esc(ask ? 'Not sure: please check' : `${ROLE_LABEL[s.role]} (${Math.round(s.confidence * 100)}%)`)}">${esc(s.text)}${lab ? `<small>${esc(lab)}</small>` : ''}</mark>`;
+    last = s.end;
+  }
+  return h + esc(o.text.slice(last));
+}
+
+function srcLine(f) {
+  if (!f) return '<p class="src">Not found in the text. Please type it.</p>';
+  if (f.derivedFrom) return `<p class="src">Calculated from "${esc(f.span.text)}": ${esc(f.derivedFrom)}</p>`;
+  return `<p class="src">From "${esc(f.span.text)}"${f.span.confirmed ? ', confirmed by you' : f.span.source === 'model' ? `, model ${Math.round(f.span.confidence * 100)}% sure` : ', keyword rules'}</p>`;
+}
+
+function opts(list, sel) { return list.map(([v, l]) => `<option value="${v}"${v === sel ? ' selected' : ''}>${esc(l)}</option>`).join(''); }
+
+function formFor(o) {
+  const id = o.id, i = o.input, f = o.fields;
+  const unsure = o.labelled.filter((s) => !s.accepted);
+  let h = `<div class="offer-form" data-offer="${id}"><h3>Offer ${id}</h3><div class="marked" aria-label="Offer ${id} text with numbers marked">${marked(o)}</div>`;
+  if (unsure.length) {
+    h += `<div class="questions"><h3>Please check ${unsure.length === 1 ? 'one number' : `${unsure.length} numbers`}</h3>`;
+    for (const s of unsure) {
+      const ctx = o.text.slice(Math.max(0, s.start - 40), Math.min(o.text.length, s.end + 30));
+      h += `<label for="q${id}-${s.start}">What is "${esc(s.text)}" in "…${esc(ctx)}…"?</label><select id="q${id}-${s.start}" data-q="${s.start}"><option value="">Choose</option>${opts(ROLES.map((r) => [r, ROLE_LABEL[r]]), '')}</select><p class="src">Best guess: ${esc(ROLE_LABEL[s.role])}, ${Math.round(s.confidence * 100)}% sure, below the ${Math.round((state.heads?.role.threshold ?? 0.5) * 100)}% needed to fill it in.</p>`;
+    }
+    h += `</div>`;
+  }
+  const sure = o.labelled.filter((s) => s.accepted);
+  if (sure.length) {
+    h += `<details><summary>Change a label (${sure.length} numbers read)</summary><div class="fields">`;
+    for (const s of sure) h += `<div><label for="l${id}-${s.start}">"${esc(s.text)}"</label><select id="l${id}-${s.start}" data-q="${s.start}">${opts(ROLES.map((r) => [r, ROLE_LABEL[r]]), s.role)}</select></div>`;
+    h += `</div></details>`;
+  }
+  const num = (k, label, step = '0.01') => `<div><label for="${k}${id}">${label}</label><input id="${k}${id}" data-k="${k}" type="number" min="0" step="${step}" inputmode="decimal" value="${i[k] ?? ''}">${srcLine(f[k])}</div>`;
+  h += `<div class="fields">${num('advance', 'Amount advanced ($)')}${num('payment', 'Payment ($)')}${num('count', 'Number of payments', '1')}`;
+  h += `<div><label for="frequency${id}">How often</label><select id="frequency${id}" data-k="frequency"><option value="">Choose</option>${opts(FREQS, i.frequency)}</select>${i.frequency ? '<p class="src">From the wording</p>' : '<p class="src">Not stated. Please choose.</p>'}</div>`;
+  if (i.frequency === 'single') h += `<div><label for="termDays${id}">Days until due</label><input id="termDays${id}" data-k="termDays" type="number" min="1" step="1" value="${i.termDays ?? ''}"></div>`;
+  h += `<div><label for="product${id}">Kind of credit</label><select id="product${id}" data-k="product">${opts(PRODUCTS, i.product)}</select></div>`;
+  h += `<div><label for="assumeNew${id}">Offered or signed</label><select id="assumeNew${id}" data-k="assumeNew"><option value="yes"${i.assumeNew ? ' selected' : ''}>On or after Jan 1, 2025</option><option value="no"${!i.assumeNew ? ' selected' : ''}>Before Jan 1, 2025</option></select></div>`;
+  h += `<div><label for="fundingStart${id}">Funding date</label><input id="fundingStart${id}" data-k="fundingStart" type="date" value="${i.fundingStart}"><p class="src">The grid also tests the next 365 days</p></div></div>`;
+  if (i.product === 'payday') {
+    h += `<fieldset class="questions"><legend>Payday exemption conditions (s.347.1)</legend>`;
+    for (const [k, label] of PAYDAY_CONDITIONS) h += `<label for="c${id}-${k}">${esc(label)}</label><select id="c${id}-${k}" data-cond="${k}">${opts([['', 'Not sure'], ['yes', 'Yes'], ['no', 'No']], i.conditions[k] == null ? '' : i.conditions[k] ? 'yes' : 'no')}</select>`;
+    h += `</fieldset>`;
+  }
+  if (i.charges.length) {
+    h += `<h3>Charges found</h3>`;
+    i.charges.forEach((c, n) => {
+      h += `<div class="charge"><div><label for="cn${id}-${n}">Charge</label><input id="cn${id}-${n}" data-c="${n}" data-ck="name" value="${esc(c.name)}"></div>`;
+      h += `<div><label for="ca${id}-${n}">Amount ($)</label><input id="ca${id}-${n}" data-c="${n}" data-ck="amount" type="number" min="0" step="0.01" value="${c.amount}"></div>`;
+      h += `<div><label for="ck${id}-${n}">Category</label><select id="ck${id}-${n}" data-c="${n}" data-ck="kind">${opts(Object.entries(CHARGE_RULES).map(([k, r]) => [k, r.label]), c.kind)}</select></div>`;
+      h += `<div><label for="ct${id}-${n}">When paid</label><select id="ct${id}-${n}" data-c="${n}" data-ck="timing">${opts([['upfront', 'Up front'], ['per_payment', 'With each payment']], c.timing)}</select></div>`;
+      if (c.kind === 'addon') h += `<div><label for="cr${id}-${n}">Required to get the loan?</label><select id="cr${id}-${n}" data-c="${n}" data-ck="required">${opts([['', 'Not sure'], ['yes', 'Yes'], ['no', 'No']], c.required == null ? '' : c.required ? 'yes' : 'no')}</select></div>`;
+      h += `</div><p class="src">From "${esc(c.span.text)}": ${esc(CHARGE_RULES[c.kind].why)}</p>`;
+    });
+  }
+  return h + `<p class="fine">Labels by ${o.source === 'model' ? 'the on-device model' : 'keyword rules (model not loaded yet)'}.</p></div>`;
+}
+
+function renderForms() {
+  $('#checkSection').hidden = false;
+  $('#forms').innerHTML = Object.values(state.offers).map(formFor).join('');
+}
+
+$('#forms').addEventListener('change', (e) => {
+  const el = e.target, box = el.closest('[data-offer]');
+  if (!box) return;
+  const o = state.offers[box.dataset.offer];
+  if (el.dataset.q) { if (el.value) { o.answers[el.dataset.q] = el.value; deriveFields(o); renderForms(); recompute(); $(`[data-offer="${o.id}"] select, [data-offer="${o.id}"] input`)?.focus(); } return; }
+  if (el.dataset.k) {
+    const k = el.dataset.k;
+    o.input[k] = k === 'assumeNew' ? el.value === 'yes' : ['frequency', 'product', 'fundingStart'].includes(k) ? el.value || null : el.value === '' ? null : Number(el.value);
+    if (o.fields[k] && typeof o.input[k] === 'number' && o.fields[k].value !== o.input[k]) o.fields[k] = { typed: true };
+    if (k === 'frequency' || k === 'product') { renderForms(); $(`#${k}${o.id}`).focus(); }
+  }
+  if (el.dataset.cond) o.input.conditions[el.dataset.cond] = el.value === '' ? null : el.value === 'yes';
+  if (el.dataset.c) {
+    const c = o.input.charges[+el.dataset.c], k = el.dataset.ck;
+    c[k] = k === 'amount' ? Number(el.value) : k === 'required' ? (el.value === '' ? null : el.value === 'yes') : el.value;
+    if (k === 'kind') { renderForms(); $(`#ck${o.id}-${el.dataset.c}`).focus(); }
+  }
+  recompute();
+});
+
+// ---------- results ----------
+function recompute() {
+  for (const o of Object.values(state.offers)) o.result = compute(o.input);
+  renderResults();
+}
+
+function resultCard(o) {
+  const r = o.result;
+  if (!r.ready) return `<div class="figure"><h3>Offer ${o.id}</h3><p>Still needed: ${esc(r.missing.join(', '))}.</p></div>`;
+  const tog = r.toggles.map((t) => t.name).join(', ');
+  const above = ['above_all'].includes(r.grid.verdict);
+  let plain = `You receive ${money(r.cashInHand)} and repay ${money(r.repaid.without)}`;
+  if (r.repaid.with != null) plain += `, or ${money(r.repaid.with)} with ${esc(tog)}`;
+  plain += '.';
+  if (r.charges.unusableDeposit) plain += ` ${money(r.charges.unusableDeposit)} is held back as a deposit you cannot use during the loan.`;
+  const rangeTxt = r.grid.min != null ? `${r.fmt(r.grid.min)} to ${r.fmt(r.grid.max)} across ${r.grid.count.toLocaleString('en-CA')} tested scenarios` : '';
+  let h = `<article class="offer-result" aria-labelledby="res${o.id}"><h3 id="res${o.id}">Offer ${o.id}</h3><p class="plain">${plain}</p><div class="figures">`;
+  h += `<div class="figure${above ? ' alert' : ''}"><h3>Statutory APR estimate</h3><p class="big" data-testid="apr-${o.id}">${r.point.out.aprs.map(r.fmt).join(' / ') || 'no rate'}${r.point.in ? ` to ${r.point.in.aprs.map(r.fmt).join(' / ')}` : ''}</p>`;
+  if (r.point.in) h += `<p class="fine">${r.point.out.aprs.map(r.fmt).join(', ')} with ${esc(tog)} left out, ${r.point.in.aprs.map(r.fmt).join(', ')} with it in.</p>`;
+  h += `<p class="verdict" data-testid="verdict-${o.id}">${esc(r.legal.test === 'apr35' ? r.gridText : r.legal.test === 'insufficient' ? `If the 35% test applies: ${r.gridText.charAt(0).toLowerCase()}${r.gridText.slice(1)}` : 'No 35% verdict: see the test that applies below')}</p><p class="fine">${esc(rangeTxt)}</p></div>`;
+  h += `<div class="figure"><h3>All-in cost of borrowing</h3><p class="big" data-testid="cost-${o.id}">${money(r.allInCost.with ?? r.allInCost.without)}</p><p class="fine">${r.allInCost.with != null ? `${money(r.allInCost.without)} without ${esc(tog)}. ` : ''}Everything you pay beyond the cash you get, including add-ons you take.</p></div>`;
+  if (r.payday) h += `<div class="figure${r.payday.within ? '' : ' alert'}"><h3>Payday cost test</h3><p class="big">$${r.payday.per100.toFixed(2)} per $100</p><p class="fine">Limit $14 per $100 for exempt payday loans. Simple annualization ${(r.payday.simpleAnnualized * 100).toFixed(0)}%, which is not an actuarial APR.</p></div>`;
+  h += `</div><div class="legal"><strong>Which test applies.</strong> ${esc(r.legal.reason)}${r.legal.missing.length ? ` <strong>Insufficient information:</strong> ${esc(r.legal.missing.join('; '))}.` : ''} <span class="fine">${r.legal.sources.map((s) => `<a href="${s.url}">${esc(s.title)}</a>`).join(' · ')}</span></div>`;
+  h += `<details><summary>How these numbers were worked out</summary><ul>`;
+  h += `<li>Credit advanced for the APR: ${money(r.charges.aprOffer.received)}; payment counted for the APR: ${money(r.charges.aprOffer.payments[0].amount)}.</li>`;
+  for (const l of r.charges.lines) h += `<li>${esc(l.c.name)} (${money(l.c.amount)}${l.c.timing === 'per_payment' ? ' per payment' : ' up front'}): ${esc(l.placement)}.</li>`;
+  h += `<li>Effective annual rate i solves the equation of value; APR = 12 × ((1 + i)^(1/12) − 1).</li><li>Headline uses days ÷ 365 from ${esc(o.input.fundingStart)}. The grid adds equal periods and actual/actual, every funding date in the next 365 days${tog ? `, and ${esc(tog)} in and out` : ''}. Lowest: ${r.grid.minScenario ? esc(`${r.grid.minScenario.convention}${r.grid.minScenario.funded ? ' ' + r.grid.minScenario.funded : ''}`) : 'n/a'}. Highest: ${r.grid.maxScenario ? esc(`${r.grid.maxScenario.convention}${r.grid.maxScenario.funded ? ' ' + r.grid.maxScenario.funded : ''}`) : 'n/a'}.</li></ul></details></article>`;
+  return h;
+}
+
+function renderResults() {
+  const offers = Object.values(state.offers);
+  $('#resultSection').hidden = !offers.length;
+  $('#results').innerHTML = offers.map(resultCard).join('');
+  const ready = offers.filter((o) => o.result?.ready);
+  if (ready.length === 2) {
+    const [a, b] = ready;
+    const row = (label, fa, fb) => `<tr><th scope="row">${label}</th><td class="num">${fa}</td><td class="num">${fb}</td></tr>`;
+    const apr = (r) => r.point.out.aprs.map(r.fmt).join(', ') + (r.point.in ? ` to ${r.point.in.aprs.map(r.fmt).join(', ')}` : '');
+    const d = a.result.allInCost.without - b.result.allInCost.without;
+    $('#compare').innerHTML = `<h3>Side by side</h3><table><thead><tr><th scope="col"></th><th scope="col" class="num">Offer A</th><th scope="col" class="num">Offer B</th></tr></thead><tbody>${row('Cash in hand', money(a.result.cashInHand), money(b.result.cashInHand))}${row('Total repaid', money(a.result.repaid.without), money(b.result.repaid.without))}${row('All-in cost (add-ons left out)', money(a.result.allInCost.without), money(b.result.allInCost.without))}${row('Statutory APR estimate', apr(a.result), apr(b.result))}${row('35% check', esc(a.result.gridText), esc(b.result.gridText))}</tbody></table><p class="plain" data-testid="compare-line">${d > 0 ? `Offer B costs ${money(d)} less to borrow than Offer A, add-ons left out.` : d < 0 ? `Offer A costs ${money(-d)} less to borrow than Offer B, add-ons left out.` : 'Both cost the same to borrow.'}</p>`;
+  } else $('#compare').innerHTML = '';
+  $('#report').innerHTML = buildReport(offers, { mask: $('#maskNames').checked });
+}
+
+// ---------- wiring ----------
+$('#readA').addEventListener('click', () => read('A'));
+$('#readB').addEventListener('click', () => read('B'));
+document.querySelectorAll('[data-sample]').forEach((b) => b.addEventListener('click', () => { const id = b.dataset.sample; $(`#text${id}`).value = SAMPLES[id]; read(id); }));
+$('#toggleB').addEventListener('click', (e) => { const col = $('#colB'); col.hidden = !col.hidden; e.target.setAttribute('aria-expanded', String(!col.hidden)); if (!col.hidden) $('#textB').focus(); });
+$('#maskNames').addEventListener('change', renderResults);
+$('#printBtn').addEventListener('click', () => { renderResults(); window.print(); });
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register(new URL('../../sw.js', import.meta.url), { scope: new URL('../../', import.meta.url).pathname }).then(async (reg) => {
+    const ask = () => (navigator.serviceWorker.controller || reg.active)?.postMessage('status');
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      if (e.data?.type !== 'status') return;
+      const b = $('#badge-offline');
+      if (e.data.cached >= e.data.total) { b.textContent = 'Offline ready'; b.classList.add('ok'); } else setTimeout(ask, 1500);
+    });
+    await navigator.serviceWorker.ready;
+    ask();
+  }).catch(() => { $('#badge-offline').textContent = 'Offline: not available'; });
+}
+loadModel();

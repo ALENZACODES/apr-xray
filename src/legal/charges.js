@@ -1,0 +1,88 @@
+// Where each kind of charge goes. Two separate figures are built: the statutory APR estimate
+// (Criminal Code s.347 definitions of "interest" and "credit advanced") and the all-in cost
+// the borrower actually pays. The rows restate s.347(2) except the add-on row, which is a
+// working rule: an add-on that may or may not be a condition of the loan is shown both ways.
+import { SOURCES } from './sources.js';
+
+export const CHARGE_RULES = {
+  fee: {
+    label: 'Fee, commission or similar charge',
+    apr: 'interest',
+    allIn: true,
+    why: 'Section 347(2) counts fees, fines, penalties and commissions as interest. A fee taken off the advance also lowers the credit advanced.',
+    source: SOURCES.s347,
+  },
+  lender_insurance: {
+    label: "Insurance on the lender's risk",
+    apr: 'excluded',
+    allIn: true,
+    why: 'An "insurance charge" (insuring the risk of the person advancing credit, face amount not above the credit advanced) is left out of interest under section 347(2).',
+    source: SOURCES.s347,
+  },
+  addon: {
+    label: 'Other insurance or add-on',
+    apr: 'depends',
+    allIn: true,
+    why: 'Working rule, not a restatement of the Code: if the add-on is a condition of getting the loan it is treated as a charge for the credit; if it is truly optional it is left out. Unknown means both ways are shown.',
+    source: SOURCES.s347,
+  },
+  official_fee: {
+    label: 'Official fee paid to a government',
+    apr: 'excluded',
+    allIn: true,
+    why: 'Section 347(2) leaves out fees required by law and paid to a government to perfect security.',
+    source: SOURCES.s347,
+  },
+  deposit: {
+    label: 'Required deposit balance',
+    apr: 'netted',
+    allIn: false,
+    why: 'Section 347(2) subtracts a required deposit balance from the credit advanced. The money is still yours but you cannot use it during the loan.',
+    source: SOURCES.s347,
+  },
+};
+
+/**
+ * Turn a confirmed offer into the cash flows for the APR estimate and the all-in figures.
+ * offer: {advance, payment, count, frequency, charges: [{kind, amount, timing: 'upfront'|'per_payment', required: true|false|null}]}
+ * Returns {aprOffer, toggles, cashReceived, totalRepaid, allInCost, unusableDeposit, lines}
+ */
+export function applyCharges(offer) {
+  let received = offer.advance;
+  let aprPayment = offer.payment;
+  let paidPayment = offer.payment;
+  let upfrontPaid = 0;
+  let deposit = 0;
+  const toggles = [];
+  const lines = [];
+  for (const c of offer.charges || []) {
+    const rule = CHARGE_RULES[c.kind];
+    if (!rule) throw new Error(`unknown charge kind ${c.kind}`);
+    const per = c.timing === 'per_payment';
+    if (rule.apr === 'netted') { deposit += c.amount; received -= c.amount; lines.push({ c, placement: 'Subtracted from the credit advanced; not usable during the loan' }); continue; }
+    if (per) paidPayment += c.taken === false ? 0 : c.amount; else upfrontPaid += c.amount;
+    if (rule.apr === 'interest') {
+      if (per) aprPayment += c.amount; else received -= c.amount;
+      lines.push({ c, placement: 'Counted as interest' });
+    } else if (rule.apr === 'excluded') {
+      if (!per) received -= c.amount; // paid out of the advance: the borrower does not receive it
+      lines.push({ c, placement: 'Left out of the APR estimate; included in the all-in cost' });
+    } else {
+      if (c.required === true) { if (per) aprPayment += c.amount; else received -= c.amount; lines.push({ c, placement: 'Required, so counted as interest' }); }
+      else if (c.required === false) { if (!per) received -= c.amount; lines.push({ c, placement: 'Optional, so left out of the APR estimate' }); }
+      else if (per) { toggles.push({ name: c.name || rule.label, perPayment: c.amount }); lines.push({ c, placement: 'Unclassified: the estimate is shown with it in and out' }); }
+      else { received -= c.amount; lines.push({ c, placement: 'Unclassified up-front add-on: counted as interest (the higher reading)' }); }
+    }
+  }
+  const totalRepaid = paidPayment * offer.count;
+  const cashInHand = offer.advance - upfrontPaid - deposit;
+  return {
+    aprOffer: { received, payments: [{ count: offer.count, amount: aprPayment }], frequency: offer.frequency },
+    toggles,
+    cashInHand,
+    totalRepaid,
+    allInCost: totalRepaid - cashInHand - deposit,
+    unusableDeposit: deposit,
+    lines,
+  };
+}

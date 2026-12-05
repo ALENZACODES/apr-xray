@@ -1,0 +1,81 @@
+# Held-out test offers. Written separately from the training templates (different wording, layouts
+# and channels). Fictional lenders and numbers. Tag format: [[role|text]] or [[role|text|charge]].
+# Offers are separated by lines with three dashes.
+Hi Sam, good news from QuickNest Lending! You're pre-approved. We can e-transfer [[advance|$1,800]] to you this afternoon. Your plan: [[count|24]] bi-weekly withdrawals of [[payment|$98.40]]. Questions? Text us at 416-555-0142.
+---
+LOAN SUMMARY
+Credit advanced ......... [[advance|$2,500.00]]
+Instalment .............. [[payment|$121.15]] (monthly)
+Number of instalments ... [[count|30]]
+Documentation fee ....... [[fee|$150.00|fee]] (withheld from proceeds)
+Contract date: January 12, 2027
+---
+Stuck between paydays? Northline Cash lends up to [[other|$1,500]]. Today you asked for [[advance|$600]]. Pay back [[payment|$684]] on your next payday in [[term|14]] days. Ref no. [[other|558201]].
+---
+Congratulations, your application for [[advance|$5,000]] has been approved at [[rate|29.9%]] interest. You'll pay [[payment|$161.30]] a month for [[term|48]] months. A one-time loan origination charge of [[fee|$250|fee]] is added at funding.
+---
+Your Easy Pay agreement: we lend you [[advance|$900]]. You repay [[payment|$55]] every week for [[count|20]] weeks. Optional Life & Job Loss coverage is [[addon|$3.25|addon]] per weekly payment. Over [[other|12,000]] Ontarians have borrowed with us.
+---
+Offer #[[other|2219]]. Amount: [[advance|$3,250]]. Payments: [[payment|$140]] semi-monthly, [[count|36]] total. Balance insurance (protects the outstanding balance if you pass away): [[addon|$5.10|lender_insurance]] each payment.
+---
+Need cash fast? Get [[advance|$750]] now and repay over [[term|6]] months with [[count|six]] equal monthly payments of [[payment|$162.50]]. No credit check. [[other|4.8]] stars from [[other|2,000]] reviews.
+---
+Dear customer, per our phone call: principal of [[advance|$4,000]], bi-weekly repayment of [[payment|$89]], total of [[count|78]] payments. The PPSA registration fee of [[fee|$40|official_fee]] is required by law and paid to the province.
+---
+FINAL OFFER - expires in [[other|48]] hours. Borrow [[advance|$2,000]]. Monthly payment [[payment|$118]]. Term [[term|24]] months. Admin fee: [[fee|$75|fee]].
+---
+We approved you for a [[advance|$10,000]] consolidation loan. [[count|60]] monthly payments of [[payment|$339.88]]. Annual interest rate: [[rate|31.99%]]. Of the loan, [[fee|$500|deposit]] stays in a locked savings account until the loan is paid.
+---
+Text from MapleQuick: Your loan of [[advance|$1,200]] is ready. [[count|26]] payments of [[payment|$68.20]] every 2 weeks. Reply STOP to opt out.
+---
+Instalment loan disclosure. Amount financed: [[advance|$6,500]]. Monthly instalment: [[payment|$240.55]]. Number of payments: [[count|42]]. Annual percentage rate shown by lender: [[rate|33.5%]]. Broker commission: [[fee|$325|fee]], deducted.
+---
+Hey! Ur approved for [[advance|$500]]!! Pay [[payment|$45]] a week for [[count|14]] weeks. Membership in our Cash Club is [[addon|$2|addon]] a week. Download the app, rated [[other|4.6]].
+---
+Personal loan quote prepared December 3, 2026. You borrow [[advance|$8,000]]. Term of [[term|5]] years. Payment amount [[payment|$262.17]] per month. Setup fee [[fee|$199|fee]]. Branch number [[other|0412]].
+---
+Your bi-weekly plan: [[payment|$112.90]] x [[count|52]]. Loan: [[advance|$3,600]]. Loan Protection Plan [[addon|$6.00|addon]] per payment (included in quote).
+---
+Thanks for choosing Riverbend Credit. Funds of [[advance|$2,750]] will be deposited within [[other|24]] hours. Repayment: [[count|18]] monthly installments, each [[payment|$205.40]].
+---
+Weekly payments of [[payment|$31.75]] for [[term|52]] weeks on a [[advance|$1,250]] advance. An NSF fee of [[other|$45]] applies to each returned payment.
+---
+Amount you get: [[advance|$1,000]]. Amount you pay back: [[other|$1,140]] in [[count|4]] payments of [[payment|$285]], one every two weeks. Processing fee: [[fee|$60|fee]] already included in payments.
+---
+Your loan agreement number [[other|77-1093]]. Cash advance [[advance|$3,000]]. Repayment schedule: [[payment|$72]] biweekly for [[count|78]] periods. Loan Protection Plan, [[addon|$4|addon]] per payment.
+---
+Borrow [[advance|$3,000]]. [[count|36]] monthly payments of [[payment|$135]]. [[fee|$99|fee]] set-up fee deducted.
+---
+Car repair loan: [[advance|$2,200]] paid straight to the garage. You pay [[payment|$105]] monthly for [[count|28]] months. Credit balance insurance, which repays us if you cannot: [[addon|$3.80|lender_insurance]] monthly.
+---
+Payday advance statement. Advance: [[advance|$400]]. Cost of borrowing: [[other|$56]]. Total due [[payment|$456]] on February 12, 2027.
+---
+Line 1: Customer funds [[advance|$1,500]]
+Line 2: Fee withheld [[fee|$45|fee]]
+Line 3: Repay [[count|12]] x [[payment|$160]] monthly
+---
+Our rewards members borrow smarter. Loan: [[advance|$7,500]] over [[term|36]] months. Your payment: [[payment|$298.44]]/month. Interest: [[rate|27.4%]] per year. Rewards membership: [[addon|$9.99|addon]] per month, cancel any time.
+---
+You will receive [[advance|$650]] today and make [[count|8]] weekly payments of [[payment|$95]]. A [[fee|$30|fee]] application fee was charged when you applied.
+---
+Get up to [[other|$15,000]]! Based on your file you qualify for [[advance|$3,500]]. Repay [[payment|$155]] every month for [[count|40]] months.
+---
+Thank you for applying. The lender will release [[advance|$2,300]]. Deduction for title registration with the provincial registry: [[fee|$25|official_fee]]. You then pay [[count|30]] monthly amounts of [[payment|$120]].
+---
+Promo: [[other|0%]] interest for the first [[other|30]] days! Loan amount [[advance|$1,100]], [[count|10]] bi-weekly payments of [[payment|$134]].
+---
+Agreement: Lender advances [[advance|$4,800]]. Borrower pays [[payment|$210.66]] on the 15th of each month, [[count|36]] payments. Security deposit of [[fee|$300|deposit]] is held by the lender and returned at the end.
+---
+Short-term loan: [[advance|$300]] for [[term|10]] days. Repay [[payment|$342]]. Find us at [[other|3]] locations in Toronto.
+---
+Hello Priya, as discussed your loan is [[advance|$1,950]]. Twice-monthly payments of [[payment|$61]] for [[count|48]] payments. Optional disability insurance: [[addon|$2.40|addon]] a payment.
+---
+Refinance quote: new money [[advance|$2,600]], [[count|24]] monthly payments, [[payment|$153.70]] each. Brokerage fee [[fee|$260|fee]] is paid out of the loan.
+---
+Get [[advance|$800]] in [[other|15]] minutes. [[count|16]] weekly payments of [[payment|$62]]. Customers since [[other|2009]].
+---
+Total amount advanced: [[advance|$5,500]]. Payment frequency: monthly. Payment: [[payment|$215.25]]. Payments: [[count|48]]. Credit protection insurance on the loan balance, [[addon|$7.70|lender_insurance]] per month.
+---
+We can lend [[advance|$1,400]] with [[count|20]] payments of [[payment|$95]], due every other week. Late payment fee [[other|$25]].
+---
+Furniture financing: [[advance|$3,900]] financed. [[payment|$129.99]] per month for [[term|48]] months. Extended warranty plan [[addon|$4.50|addon]] monthly.

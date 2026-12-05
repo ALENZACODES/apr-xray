@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self' blob:; img-src 'self' data: blob:; style-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="author" content="John Khan">
+<meta name="description" content="APR X-Ray reads a Canadian loan offer in your browser and shows the Criminal Code APR estimate and the all-in cost of borrowing, kept apart, with a printable report.">
+<title>APR X-Ray: what a loan offer really costs</title>
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the tool</a>
+<header class="top">
+  <div class="brand">
+    <img src="assets/icon.svg" alt="" width="40" height="40">
+    <div>
+      <h1>APR X-Ray</h1>
+      <p class="tag">Paste a Canadian loan offer. See the legal APR estimate and the real dollar cost, kept apart, without your text leaving this page.</p>
+    </div>
+  </div>
+  <ul class="badges" aria-label="Status">
+    <li id="badge-private" class="badge ok">Runs in your browser</li>
+    <li id="badge-model" class="badge">Model: loading</li>
+    <li id="badge-offline" class="badge">Offline: preparing</li>
+  </ul>
+</header>
+
+<main id="main">
+  <section class="card" aria-labelledby="h-paste">
+    <h2 id="h-paste">1. Paste the offer</h2>
+    <div class="offers">
+      <div class="offer-col">
+        <label for="textA">Offer A text</label>
+        <textarea id="textA" rows="6" spellcheck="false" placeholder="Paste the loan offer, email or text message here."></textarea>
+        <div class="row">
+          <button type="button" class="primary" id="readA">Read offer A</button>
+          <button type="button" class="ghost" data-sample="A">Use sample A</button>
+        </div>
+      </div>
+      <div class="offer-col" id="colB" hidden>
+        <label for="textB">Offer B text</label>
+        <textarea id="textB" rows="6" spellcheck="false" placeholder="Paste a second offer to compare."></textarea>
+        <div class="row">
+          <button type="button" class="primary" id="readB">Read offer B</button>
+          <button type="button" class="ghost" data-sample="B">Use sample B</button>
+        </div>
+      </div>
+    </div>
+    <div class="row">
+      <button type="button" class="ghost" id="toggleB" aria-expanded="false" aria-controls="colB">Compare a second offer</button>
+    </div>
+    <p class="fine">Samples are fictional. Every number the app uses is either highlighted in your text or typed by you. The model only labels numbers; it never writes one.</p>
+  </section>
+
+  <section class="card" aria-labelledby="h-check" id="checkSection" hidden>
+    <h2 id="h-check">2. Check what was read</h2>
+    <div id="forms" class="offers"></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-result" id="resultSection" hidden>
+    <h2 id="h-result">3. Result</h2>
+    <div id="results" aria-live="polite"></div>
+    <div id="compare"></div>
+    <div class="row noprint">
+      <label class="check"><input type="checkbox" id="maskNames" checked> Mask names and account numbers in the report</label>
+      <button type="button" class="primary" id="printBtn">Print audit report</button>
+    </div>
+  </section>
+
+  <section class="card about" aria-labelledby="h-about">
+    <h2 id="h-about">How it works</h2>
+    <ol>
+      <li><strong>Find.</strong> Code lists every amount, percentage and count in the text, with its position.</li>
+      <li><strong>Label.</strong> A small language model (all-MiniLM-L6-v2, running in this tab) reads the words around each number and says what it is: amount advanced, payment, number of payments, fee, add-on, rate, term or none of these. If its calibrated confidence is low, you are asked instead.</li>
+      <li><strong>Sort charges.</strong> The same model sorts each fee or add-on into the Criminal Code categories. Code then decides where each one goes.</li>
+      <li><strong>Calculate.</strong> Code solves the equation of value for the effective annual rate and converts it to an APR, over three time-counting methods and every funding date in the next year.</li>
+    </ol>
+    <p>This is an estimate and general information, not legal or financial advice. A court can rely on an actuary's certificate for the rate. The tool never calls a loan illegal; it shows where a figure sits against the 35% line and why.</p>
+    <p id="reviewStatus" class="fine"></p>
+    <p class="fine">Sources: <a href="https://laws-lois.justice.gc.ca/eng/acts/c-46/section-347.html">Criminal Code s.347</a>, <a href="https://laws-lois.justice.gc.ca/eng/acts/c-46/section-347.1.html">s.347.1</a>, <a href="https://gazette.gc.ca/rp-pr/p2/2024/2024-06-19/html/sor-dors114-eng.html">SOR/2024-114</a>. Code and tests: <a href="https://github.com/ALENZACODES/apr-xray">github.com/ALENZACODES/apr-xray</a>. Made by John Khan, Toronto, Ontario.</p>
+  </section>
+</main>
+<div id="report" class="report" aria-hidden="true"></div>
+<script type="module" src="src/ui/app.js"></script>
+</body>
+</html>
