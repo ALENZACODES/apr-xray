@@ -23,6 +23,10 @@ test('Offer A from the concept, end to end', () => {
   assert.equal(r.repaid.without, 5616);
   assert.equal(r.repaid.with, 5928);
   assert.equal(r.allInCost.with, 2928);
+  assert.ok(r.threshold.out != null && r.threshold.out < 72);
+  assert.ok(r.threshold.in != null);
+  const back = paymentForApr({ received: 3000, payments: [{ count: 78, amount: r.threshold.out }], frequency: 'biweekly', convention: 'days365', funded: '2026-12-15' }, LIMIT);
+  assert.ok(Math.abs(back - r.threshold.out) < 0.02);
 });
 test('Offer B: the fee is up front and named from the words after it', () => {
   const t = '$3,000. 36 monthly payments of $135. $99 set-up fee deducted.';

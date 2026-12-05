@@ -1,5 +1,5 @@
 // Serves the app from its cache so it works offline after the first visit. The page fills the cache.
-const VERSION = 'apr-xray-v12';
+const VERSION = 'apr-xray-v13';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest', 'assets/icon.svg',
   'src/ui/app.js', 'src/ui/embedder.js', 'src/ui/extract.js', 'src/ui/mask.js', 'src/ui/report.js', 'src/ui/compute.js', 'src/ui/confirm.js',

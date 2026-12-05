@@ -296,13 +296,22 @@ export function paymentForApr(offer, targetApr = LIMIT) {
       return { status: 'none', aprs: [] };
     }
   };
+  // Start from the offer's own payment when that already prices at or above the
+  // target. Starting at the amount advanced can be so large that the solver
+  // finds no rate (Offer A: 78 biweekly payments of $72 on $3,000).
   let lo = 0;
-  let hi = Math.max(Number(offer.payments[0].amount) || 0, Number(offer.received) || 0, 1);
+  let hi = Number(offer.payments[0].amount);
+  if (!Number.isFinite(hi) || hi <= 0) hi = 1;
   let rHi = ev(hi);
-  for (let k = 0; k < 24 && (rHi.status !== 'single' || rHi.aprs[0] < targetApr); k++) {
-    hi *= 2;
-    if (hi > 1e9) return null;
-    rHi = ev(hi);
+  if (rHi.status !== 'single' || rHi.aprs[0] < targetApr) {
+    for (let k = 0; k < 24 && (rHi.status !== 'single' || rHi.aprs[0] < targetApr); k++) {
+      const next = hi * 2;
+      if (next > 1e9) return null;
+      const trial = ev(next);
+      if (trial.status !== 'single' && rHi.status === 'single') break;
+      hi = next;
+      rHi = trial;
+    }
   }
   if (rHi.status !== 'single' || rHi.aprs[0] < targetApr) return null;
   for (let i = 0; i < 80; i++) {
