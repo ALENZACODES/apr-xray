@@ -1,6 +1,6 @@
 {
  "base": "https://alenza.dev/apr-xray/",
- "date": "2026-12-05T03:16:58.537Z",
+ "date": "2026-12-05T03:27:52.416Z",
  "results": [
   {
    "name": "page loads",
@@ -20,7 +20,7 @@
   {
    "name": "model loads from the site itself",
    "ok": true,
-   "detail": "2787 ms to ready"
+   "detail": "2600 ms to ready"
   },
   {
    "name": "browser embedding matches the training embedding",
@@ -30,7 +30,12 @@
   {
    "name": "Offer A is provisional until confirmed",
    "ok": true,
-   "detail": "Provisional result. Confirm the amount advanced, the payments, the dates and the fee categories above before treating this as a final verdict."
+   "detail": "Provisional result. Confirm the amount advanced, the payments and the dates above, after any open number questions or conflicts have been answered, before treating this as a final reading."
+  },
+  {
+   "name": "confirm is refused while a number question is open",
+   "ok": true,
+   "detail": "{\"confirmed\":false,\"blockers\":[\"One number still needs a label\"],\"provisional\":true}"
   },
   {
    "name": "Offer A marked confirmed after review",
@@ -133,6 +138,16 @@
    "detail": "{\"ready\":true,\"per100\":14.000000000000002,\"legal\":\"insufficient\",\"labels\":[[\"$500\",\"advance\",true],[\"$570\",\"payment\",true],[\"14\",\"term\",true]]}"
   },
   {
+   "name": "payday $500 repaid at $575 is not treated as exempt",
+   "ok": true,
+   "detail": "{\"ready\":true,\"per100\":15,\"legal\":\"apr35\"}"
+  },
+  {
+   "name": "fractional payment count shows an error and no verdict",
+   "ok": true,
+   "detail": "{\"ready\":false,\"errors\":[\"Number of payments must be a whole number greater than zero\",\"A single-payment schedule must have exactly one payment\"],\"status\":\"This offer cannot be scored until the inputs are fixed: Number of payments must be a whole number greater than zero; A single-payment schedule must have exactly one payment.\",\"confirmed\":false}"
+  },
+  {
    "name": "no console errors",
    "ok": true,
    "detail": ""
@@ -153,6 +168,7 @@
   "https://alenza.dev/apr-xray/src/legal/sources.js",
   "https://alenza.dev/apr-xray/src/ui/extract.js",
   "https://alenza.dev/apr-xray/src/ui/compute.js",
+  "https://alenza.dev/apr-xray/src/ui/confirm.js",
   "https://alenza.dev/apr-xray/src/ui/report.js",
   "https://alenza.dev/apr-xray/src/ui/mask.js",
   "https://alenza.dev/apr-xray/src/engine/apr.js",
