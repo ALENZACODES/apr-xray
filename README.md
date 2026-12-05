@@ -2,7 +2,7 @@
 
 **A private borrowing-cost auditor for Canadian loan offers.** Paste an instalment or payday loan offer. APR X-Ray reads it in your browser and shows two figures kept apart: an estimate of the Criminal Code APR, and the all-in dollar cost of borrowing. Every figure traces back to your own text in a printable report.
 
-- Live app: https://alenzacodes.github.io/apr-xray/
+- Live app: https://alenza.dev/apr-xray/
 - Built by John Khan, Toronto, Ontario. MIT licence.
 
 ![Offer A result](shots/2-result-offer-a.png)

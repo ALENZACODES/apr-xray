@@ -35,6 +35,6 @@ export function buildReport(offers, { mask = true, date = new Date() } = {}) {
     h += `<p><strong>Which test applies:</strong> ${esc(r.legal.reason)}${r.legal.missing.length ? ` Missing: ${esc(r.legal.missing.join('; '))}.` : ''} Sources: ${r.legal.sources.map((s) => `<a href="${s.url}">${esc(s.title)}</a>`).join('; ')}.</p>`;
     if (r.payday) h += `<p><strong>Payday cost test:</strong> $${r.payday.per100.toFixed(2)} per $100 advanced against a limit of $14. Simple annualization: ${(r.payday.simpleAnnualized * 100).toFixed(2)}% (not an actuarial APR).</p>`;
   }
-  h += `<p>Made with APR X-Ray, https://alenzacodes.github.io/apr-xray/</p>`;
+  h += `<p>Made with APR X-Ray, https://alenza.dev/apr-xray/</p>`;
   return h;
 }
