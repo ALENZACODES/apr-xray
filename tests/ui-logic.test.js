@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { findNumbers } from '../src/reader/find.js';
 import { extractFields } from '../src/ui/extract.js';
 import { compute } from '../src/ui/compute.js';
-import { maskPersonal } from '../src/ui/mask.js';
+import { paymentForApr, LIMIT } from '../src/engine/apr.js';
+import { maskPersonal, redactionPreview } from '../src/ui/mask.js';
 import { buildReport } from '../src/ui/report.js';
 
 const lab = (text, roles) => findNumbers(text).map((s, i) => ({ ...s, role: roles[i], confidence: 0.99, accepted: true, source: 'model' }));
@@ -58,14 +59,89 @@ test('masking hides names, emails, phones and account numbers', () => {
   assert.doesNotMatch(m, /Sam|88213377|example|0142/);
   assert.match(m, /\$3,000/);
 });
-test('the report ties fields to their source text and masks by default', () => {
+test('masking also hides a labelled borrower name', () => {
+  const m = maskPersonal('Borrower: Jane Smith. Advance $500, repay $575 in 14 days.');
+  assert.doesNotMatch(m, /Jane|Smith/);
+  assert.match(m, /\[name\]/);
+  assert.match(m, /\$500/);
+  const preview = redactionPreview('Borrower: Jane Smith. Borrow $500.');
+  assert.equal(preview.changed, true);
+  assert.match(preview.masked, /\[name\]/);
+});
+test('the report leaves offer text out by default and marks unconfirmed figures provisional', () => {
   const t = 'Hi Sam, borrow $3,000 today. 36 monthly payments of $135.';
   const spans = lab(t, ['advance', 'count', 'payment']);
   const fields = extractFields(t, spans);
   const input = { advance: 3000, payment: 135, count: 36, frequency: 'monthly', product: 'instalment', charges: [], fundingStart: '2026-12-15', assumeNew: true };
   const html = buildReport([{ id: 'A', text: t, fields, input, result: compute(input) }], { date: new Date('2026-12-04T12:00:00') });
-  assert.match(html, /\[name\]/);
+  assert.match(html, /left out of this report/i);
   assert.doesNotMatch(html, /Sam/);
+  assert.doesNotMatch(html, /Hi Sam/);
+  assert.match(html, /Provisional/);
   assert.match(html, /"\$3,000" at character/);
   assert.match(html, /section-347\.html/);
+  const included = buildReport([{ id: 'A', text: t, fields, input, result: compute({ ...input, confirmed: true }) }], { date: new Date('2026-12-04T12:00:00'), includeText: true, mask: true });
+  assert.match(included, /\[name\]/);
+  assert.doesNotMatch(included, /Sam/);
+  assert.doesNotMatch(included, /Provisional/);
+});
+test('conflicting accepted numbers are surfaced instead of keeping the highest-confidence label', () => {
+  const t = 'Amount advanced $500. Principal $550. Repay $575 in 14 days.';
+  const spans = [
+    { text: '$500', value: 500, start: t.indexOf('$500'), end: t.indexOf('$500') + 4, role: 'advance', confidence: 0.99, accepted: true, source: 'model' },
+    { text: '$550', value: 550, start: t.indexOf('$550'), end: t.indexOf('$550') + 4, role: 'advance', confidence: 0.80, accepted: true, source: 'model' },
+    { text: '$575', value: 575, start: t.indexOf('$575'), end: t.indexOf('$575') + 4, role: 'payment', confidence: 0.95, accepted: true, source: 'model' },
+    { text: '14', value: 14, start: t.indexOf('14'), end: t.indexOf('14') + 2, role: 'term', confidence: 0.9, accepted: true, source: 'model' },
+  ];
+  const f = extractFields(t, spans);
+  assert.equal(f.advance, null);
+  assert.equal(f.conflicts.length, 1);
+  assert.equal(f.conflicts[0].role, 'advance');
+  assert.deepEqual(f.conflicts[0].values, [500, 550]);
+  assert.equal(f.payment.value, 575);
+});
+test('a $500 advance repaid at $575 is not treated as an exempt payday loan', () => {
+  const all = { isPaydayForm: true, notBank: true, licensed: true, designated: true };
+  const r = compute({ advance: 500, payment: 575, count: 1, frequency: 'single', termDays: 14, product: 'payday', charges: [], fundingStart: '2027-01-04', assumeNew: true, conditions: all, confirmed: true });
+  assert.ok(Math.abs(r.payday.per100 - 15) < 1e-9);
+  assert.equal(r.payday.within, false);
+  assert.equal(r.legal.test, 'apr35');
+  assert.equal(r.provisional, false);
+});
+test('unclassified recurring add-ons are shown as a payday cost range, not dropped', () => {
+  const r = compute({
+    advance: 500, payment: 570, count: 1, frequency: 'single', termDays: 14, product: 'payday',
+    charges: [{ kind: 'addon', amount: 10, timing: 'per_payment', required: null, name: 'Plan' }],
+    fundingStart: '2027-01-04', assumeNew: true, conditions: { isPaydayForm: true, notBank: true, licensed: true, designated: true },
+  });
+  assert.ok(r.payday.with);
+  assert.ok(Math.abs(r.payday.without.per100 - 14) < 1e-9);
+  assert.ok(Math.abs(r.payday.with.per100 - 16) < 1e-9);
+  assert.equal(r.legal.test, 'insufficient');
+  assert.equal(r.provisional, true);
+});
+test('unclassified up-front add-ons change the APR both ways', () => {
+  const r = compute({
+    advance: 3000, payment: 135, count: 36, frequency: 'monthly', product: 'instalment',
+    charges: [{ kind: 'addon', amount: 99, timing: 'upfront', required: null, name: 'Protection' }],
+    fundingStart: '2026-12-15', assumeNew: true,
+  });
+  assert.ok(r.toggles.some((t) => t.upfront === 99));
+  assert.equal(r.point.out.aprs.length, 1);
+  assert.equal(r.point.in.aprs.length, 1);
+  assert.ok(r.point.in.aprs[0] > r.point.out.aprs[0]);
+  assert.equal(r.fmt(r.point.out.aprs[0]), '34.56%');
+  assert.ok(r.point.in.aprs[0] > 0.37);
+});
+test('the result is provisional until the figures are confirmed', () => {
+  const input = { advance: 3000, payment: 135, count: 36, frequency: 'monthly', product: 'instalment', charges: [], fundingStart: '2026-12-15', assumeNew: true };
+  assert.equal(compute(input).provisional, true);
+  assert.equal(compute({ ...input, confirmed: true }).provisional, false);
+});
+test('compute reports the 35% payment line under the headline assumptions', () => {
+  const r = compute({ advance: 3000, payment: 135, count: 36, frequency: 'monthly', product: 'instalment', charges: [{ kind: 'fee', amount: 99, timing: 'upfront' }], fundingStart: '2026-12-15', assumeNew: true, confirmed: true });
+  assert.ok(r.threshold.out != null);
+  assert.ok(r.threshold.out < 135);
+  const back = paymentForApr({ received: 2901, payments: [{ count: 36, amount: r.threshold.out }], frequency: 'monthly', convention: 'days365', funded: '2026-12-15' }, LIMIT);
+  assert.ok(Math.abs(back - r.threshold.out) < 0.02);
 });

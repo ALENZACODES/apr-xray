@@ -15,12 +15,12 @@ The trouble is that an offer rarely states the APR the law uses. Fees come off t
 
 ## What it does
 
-1. **Find.** Code lists every amount, percentage and count in the pasted text, with its character position.
+1. **Find.** Code lists amounts, percentages and counts it recognizes in the pasted text, with their character positions. Some formats and written-number wordings are missed.
 2. **Label (AI).** A small sentence-embedding model running in the tab reads the words around each masked number and labels it: amount advanced, payment, number of payments, up-front fee, add-on, stated rate, term, or none of these. Confident labels fill the form. The rest become questions.
 3. **Sort charges (AI, then code).** The same model sorts each fee or add-on into the s.347 categories. A fixed table then decides where each category goes.
-4. **Calculate (code).** The effective annual rate i solves the equation of value on dated cash flows, and APR = 12 × ((1 + i)^(1/12) − 1). The estimate is repeated over a grid: three time conventions (equal periods, days ÷ 365, actual/actual), every funding date in the next 365 days, and each unclassified add-on in and out. The verdict comes from that range.
+4. **Calculate (code).** The effective annual rate i solves the equation of value on dated cash flows, and APR = 12 × ((1 + i)^(1/12) − 1). The estimate is repeated over a grid: three time conventions (equal periods, days ÷ 365, actual/actual), every funding date in the next 365 days, and each unclassified add-on in and out (up-front and per payment). The result stays provisional until you confirm the critical fields. The verdict comes from that range.
 5. **Which test applies (code).** A draft decision table picks the 35% APR test, the payday cost test, "out of scope" (commercial, pawn, mortgage, card, line of credit, tax refund discounting under s.347(8)), or "insufficient information" with the missing facts named.
-6. **Compare and report.** Two offers side by side on cash in hand, total repaid, all-in cost and APR. A one-page audit report ties each value, charge category and assumption to its source, with names and account numbers masked by default.
+6. **Compare and report.** Two offers side by side on cash in hand, total repaid, all-in cost and APR. A one-page audit report ties each value, charge category and assumption to its source. The offer text is left out of the report unless you choose to include it, and when you do, names and account numbers the masker recognizes are hidden by default. The masker is pattern-based and can miss a name.
 
 The two samples in the app are fictional. Offer A, "$3,000 today. 78 biweekly payments of $72. Loan Protection Plan, $4 per payment", gives 47.58% with the plan left out and 52.42% with it in (days ÷ 365, funded December 15, 2026), above 35% across the whole grid (47.44% to 52.51%). Offer B delivers $2,901 after its $99 fee and costs $1,959 to borrow, $657 less than A without the plan. Its estimate is 37.26% (37.15% to 37.39% across the grid). Under equal periods it is 37.28% with the fee netted, and 34.58% if the fee were ignored, which would wrongly put it under the line.
 
@@ -28,17 +28,17 @@ The two samples in the app are fictional. Offer A, "$3,000 today. 78 biweekly pa
 
 - **Model:** [Xenova/all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2) (Apache-2.0), quantized ONNX, about 23 MB, run with ONNX Runtime Web (WebAssembly). The WordPiece tokenizer and mean pooling are written in `src/reader/tokenizer.js` and tested against the reference tokenizer's ids. All files are served from this site and a content security policy limits connections to the site itself, so no key, account or server is needed and loan text never leaves the page.
 - **Same vectors everywhere:** training, evaluation and the browser all use the same WebAssembly runtime, one text at a time. The browser test checks that the page's vector for a fixed text matches the training vector (cosine 1.0000000).
-- **Heads:** two softmax classifiers on top of the embeddings, trained by `tools/train_head.mjs`. The role head sees three embeddings per number (words before, words after, wider window) and the number type. A second candidate also took the rule scores as inputs; the validation split picked the embeddings-only head. Temperature and the confidence threshold are set on a validation split built from held-out templates.
+- **Heads:** two softmax classifiers on top of the embeddings, trained by `tools/train_head.mjs`. The role head sees three embeddings per number (words before, words after, wider window) and the number type. A second candidate also took the rule scores as inputs; the validation split picked the embeddings-only head. Temperature and the confidence threshold are set on a validation split built from templates the head never trained on.
 - **The model never writes a number.** It only labels a span the finder already found, and you can change any label.
-- **Evaluation** on 36 held-out offers (166 numbers) written in other formats from the training templates ([eval/RESULTS.md](eval/RESULTS.md)):
+- **Evaluation** on 36 offers (166 numbers) written in other formats from the training templates ([eval/RESULTS.md](eval/RESULTS.md)). The set was scored three times (the results file says why), so this is not a pristine first-look held-out test.
 
 | | Keyword rules | Model head (shipped) |
 |---|---|---|
 | Labels right, every number | 63.3% | 78.9% |
-| Offers with at least one wrong fill | 34 of 36 | 11 of 36 (16 more ask a question instead) |
+| Offers with at least one wrong fill | 34 of 36 | 11 of 36 (30.6%; 16 more ask a question instead) |
 | Charge category right (24 charges) | 95.8% | 100% |
 
-The head fills 78% of numbers by itself and is right on 86.9% of those, below the 95% it reached on validation, so the threshold is not as safe on new wording as I would like. Honest limits: the test offers were written by the same author as the training templates, so this is a first check, not the independent 150-offer test the project still needs. The test set has been scored three times, and the results file says why. English only.
+The 78.9% and 63.3% figures are as documented in that results file, not independently reproduced here. After abstention, 11 of 36 offers (30.6%) still had at least one wrong fill. The head fills 78% of numbers by itself and is right on 86.9% of those, below the 95% it reached on validation, so the threshold is not as safe on new wording as I would like. Honest limits: the test offers were written by the same author as the training templates, so this is a first check, not the independent 150-offer test the project still needs. English only.
 
 ## Engine evidence
 

@@ -63,3 +63,8 @@ summary { cursor: pointer; color: var(--blue); font-weight: 600; }
   .report a::after { content: " (" attr(href) ")"; font-size: 8pt; }
 }
 @media (max-width: 600px) { .charge { grid-template-columns: 1fr 1fr; } .top { padding: 12px; } main { padding: 8px 12px 40px; } }
+
+.provisional { border-left: 4px solid var(--red); background: var(--soft); color: var(--red); font-weight: 600; padding: 8px 12px; border-radius: 0 8px 8px 0; margin: 0 0 12px; }
+.preview { white-space: pre-wrap; background: var(--soft); border-radius: 6px; padding: 10px 12px; font: inherit; font-size: .9rem; overflow-wrap: anywhere; }
+#redactionPreview { margin-top: 12px; }
+@media print { .noprint { display: none !important; } }

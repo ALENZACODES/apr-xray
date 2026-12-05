@@ -14,13 +14,29 @@ function termUnit(text, s) {
   return m ? m[1].toLowerCase() + 's' : null;
 }
 
+function accepted(spans, role) {
+  return spans.filter((s) => s.role === role && s.accepted);
+}
+
+function conflicted(spans, role) {
+  const list = accepted(spans, role);
+  const values = [...new Set(list.map((s) => s.value))];
+  return values.length > 1 ? { role, spans: list, values } : null;
+}
+
 export function extractFields(text, spans) {
-  const f = { advance: null, payment: null, count: null, frequency: findFrequency(text), termDays: null, rate: null, charges: [], derived: [] };
+  const f = { advance: null, payment: null, count: null, frequency: findFrequency(text), termDays: null, rate: null, charges: [], derived: [], conflicts: [] };
   for (const role of ['advance', 'payment', 'count', 'rate']) {
-    const s = best(spans, role);
-    if (s) f[role] = { value: s.value, span: s };
+    const clash = conflicted(spans, role);
+    if (clash) f.conflicts.push(clash);
+    else {
+      const s = best(spans, role);
+      if (s) f[role] = { value: s.value, span: s };
+    }
   }
-  const term = best(spans, 'term');
+  const termClash = conflicted(spans, 'term');
+  const term = termClash ? null : best(spans, 'term');
+  if (termClash) f.conflicts.push(termClash);
   if (term) {
     const unit = termUnit(text, term);
     if (unit === 'days') f.termDays = { value: term.value, span: term };

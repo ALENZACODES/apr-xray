@@ -69,9 +69,9 @@ export function applyCharges(offer) {
       lines.push({ c, placement: 'Left out of the APR estimate; included in the all-in cost' });
     } else {
       if (c.required === true) { if (per) aprPayment += c.amount; else received -= c.amount; lines.push({ c, placement: 'Required, so counted as interest' }); }
-      else if (c.required === false) { if (!per) received -= c.amount; lines.push({ c, placement: 'Optional, so left out of the APR estimate' }); }
+      else if (c.required === false) { lines.push({ c, placement: 'Optional, so left out of the APR estimate' }); }
       else if (per) { toggles.push({ name: c.name || rule.label, perPayment: c.amount }); lines.push({ c, placement: 'Unclassified: the estimate is shown with it in and out' }); }
-      else { received -= c.amount; lines.push({ c, placement: 'Unclassified up-front add-on: counted as interest (the higher reading)' }); }
+      else { toggles.push({ name: c.name || rule.label, upfront: c.amount }); lines.push({ c, placement: 'Unclassified up-front add-on: the estimate is shown with it counted as interest and with it left out' }); }
     }
   }
   const totalRepaid = paidPayment * offer.count;

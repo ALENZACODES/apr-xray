@@ -72,6 +72,11 @@ try {
   const truthA = { '$3,000': 'advance', '78': 'count', '$72': 'payment', '$4': 'addon' };
   await answer('A', truthA);
   await setVal('#fundingStartA', '2026-12-15');
+  const stA0 = await text('[data-testid="status-A"]');
+  check('Offer A is provisional until confirmed', /provisional/i.test(stA0), stA0);
+  await b.evaluate(`document.querySelector('[data-confirm="A"]').click(), true`);
+  await b.waitFor(`/confirmed/i.test(document.querySelector('[data-testid="status-A"]')?.textContent || '')`, 5000);
+  check('Offer A marked confirmed after review', /confirmed/i.test(await text('[data-testid="status-A"]')));
   await b.waitFor(`document.querySelector('[data-testid="apr-A"]')?.textContent.includes('47.58%')`, 10000).catch(() => {});
   const aprA = await text('[data-testid="apr-A"]');
   check('Offer A statutory estimate 47.58% to 52.42%', aprA.includes('47.58%') && aprA.includes('52.42%'), aprA);
@@ -99,6 +104,7 @@ try {
   if (qB) { await b.evaluate(`document.querySelector('[data-offer="B"]').scrollIntoView(), true`); await shot('3-question-offer-b'); }
   await answer('B', truthB);
   await setVal('#fundingStartB', '2026-12-15');
+  await b.evaluate(`document.querySelector('[data-confirm="B"]').click(), true`);
   const r = await b.evaluate(`JSON.stringify({cash: window.__aprx.offers.B.result.cashInHand, cost: window.__aprx.offers.B.result.allInCost.without, timing: window.__aprx.offers.B.input.charges[0]?.timing, kind: window.__aprx.offers.B.input.charges[0]?.kind})`);
   const rb = JSON.parse(r);
   check('Offer B: $99 fee read as an up-front fee', rb.kind === 'fee' && rb.timing === 'upfront', r);
@@ -113,9 +119,14 @@ try {
   await b.evaluate(`document.querySelector('#readA').click(), true`);
   await b.waitFor(`window.__aprx.offers.A.text.startsWith('Hi Sam')`, 10000);
   await answer('A', { ...truthA, '88213377': 'other' });
-  const rep = await b.evaluate(`document.querySelector('#report').textContent`);
+  const preview = await b.evaluate(`document.querySelector('#redactionPreview')?.textContent || ''`);
+  check('redaction preview masks the name and account number', preview.includes('[name]') && preview.includes('[number]') && !preview.includes('Sam Patel') && !preview.includes('88213377'), preview.slice(0, 200));
+  let rep = await b.evaluate(`document.querySelector('#report').textContent`);
+  check('report omits offer text by default', !rep.includes('Hi Sam') && !rep.includes('Sam Patel') && /left out/i.test(rep), rep.slice(0, 200));
+  await b.evaluate(`(() => { const el = document.querySelector('#includeOfferText'); el.checked = true; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  rep = await b.evaluate(`document.querySelector('#report').textContent`);
   if (!rep.includes('[name]')) console.log('report text:', rep.slice(0, 400));
-  check('report masks names and account numbers', rep.includes('[name]') && rep.includes('[number]') && !rep.includes('Sam Patel') && !rep.includes('88213377'));
+  check('report masks names and account numbers when offer text is included', rep.includes('[name]') && rep.includes('[number]') && !rep.includes('Sam Patel') && !rep.includes('88213377'));
   await b.send('Emulation.setEmulatedMedia', { media: 'print' });
   await b.evaluate(`window.scrollTo(0, 0), true`);
   await shot('6-report');

@@ -65,15 +65,18 @@
     <div id="results" aria-live="polite"></div>
     <div id="compare"></div>
     <div class="row noprint">
-      <label class="check"><input type="checkbox" id="maskNames" checked> Mask names and account numbers in the report</label>
+      <label class="check"><input type="checkbox" id="maskNames" checked> Mask names and account numbers the tool recognizes</label>
+      <label class="check"><input type="checkbox" id="includeOfferText"> Include the offer text in the report</label>
       <button type="button" class="primary" id="printBtn">Print audit report</button>
     </div>
+    <p class="fine noprint">The printed report leaves the offer text out unless you tick the box. Masking is pattern-based and can miss a name.</p>
+    <div id="redactionPreview" class="noprint" hidden></div>
   </section>
 
   <section class="card about" aria-labelledby="h-about">
     <h2 id="h-about">How it works</h2>
     <ol>
-      <li><strong>Find.</strong> Code lists every amount, percentage and count in the text, with its position.</li>
+      <li><strong>Find.</strong> Code lists amounts, percentages and counts it recognizes in the text, with their positions. Some formats are missed.</li>
       <li><strong>Label.</strong> A small language model (all-MiniLM-L6-v2, running in this tab) reads the words around each number and says what it is: amount advanced, payment, number of payments, fee, add-on, rate, term or none of these. If its calibrated confidence is low, you are asked instead.</li>
       <li><strong>Sort charges.</strong> The same model sorts each fee or add-on into the Criminal Code categories. Code then decides where each one goes.</li>
       <li><strong>Calculate.</strong> Code solves the equation of value for the effective annual rate and converts it to an APR, over three time-counting methods and every funding date in the next year.</li>

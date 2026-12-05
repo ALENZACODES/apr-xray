@@ -8,6 +8,7 @@ import { REVIEW_STATUS } from '../legal/sources.js';
 import { extractFields } from './extract.js';
 import { compute, money } from './compute.js';
 import { buildReport } from './report.js';
+import { redactionPreview } from './mask.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -78,17 +79,20 @@ function deriveFields(o) {
   const f = extractFields(o.text, spans);
   o.fields = f;
   const keep = o.input;
+  const resolved = o.resolved || {};
+  const clash = (role) => f.conflicts.some((c) => c.role === role);
   o.input = {
-    advance: f.advance?.value ?? null,
-    payment: f.payment?.value ?? null,
-    count: f.count?.value ?? null,
+    advance: clash('advance') ? (resolved.advance ? keep.advance : null) : (f.advance?.value ?? null),
+    payment: clash('payment') ? (resolved.payment ? keep.payment : null) : (f.payment?.value ?? null),
+    count: clash('count') ? (resolved.count ? keep.count : null) : (f.count?.value ?? null),
     frequency: f.frequency,
-    termDays: f.termDays?.value ?? null,
+    termDays: clash('term') ? (resolved.termDays ? keep.termDays : null) : (f.termDays?.value ?? null),
     product: f.product,
     charges: f.charges.map((c) => ({ ...c, required: keep.charges?.find((k) => k.span?.start === c.span.start)?.required ?? null })),
     fundingStart: keep.fundingStart,
     assumeNew: keep.assumeNew,
     conditions: keep.conditions || {},
+    confirmed: false,
   };
 }
 
@@ -125,6 +129,18 @@ function formFor(o) {
     }
     h += `</div>`;
   }
+  for (const c of f.conflicts || []) {
+    const label = c.role === 'term' ? 'term' : (ROLE_LABEL[c.role] || c.role);
+    const field = c.role === 'term' ? 'termDays' : c.role;
+    h += `<div class="questions"><h3>These numbers disagree</h3>`;
+    h += `<label for="conf${id}-${c.role}">The text has more than one ${esc(label)}: ${c.spans.map((s) => `"${esc(s.text)}"`).join(' and ')}. Which should be used?</label>`;
+    h += `<select id="conf${id}-${c.role}" data-conflict="${field}"><option value="">Choose</option>`;
+    for (const s of c.spans) {
+      const sel = i[field] === s.value ? ' selected' : '';
+      h += `<option value="${s.value}"${sel}>${esc(s.text)} at character ${s.start}</option>`;
+    }
+    h += `</select><p class="src">The result stays empty for this field until you choose. The app will not keep the higher-confidence label by default.</p></div>`;
+  }
   const sure = o.labelled.filter((s) => s.accepted);
   if (sure.length) {
     h += `<details><summary>Change a label (${sure.length} numbers read)</summary><div class="fields">`;
@@ -154,6 +170,8 @@ function formFor(o) {
       h += `</div><p class="src">From "${esc(c.span.text)}": ${esc(CHARGE_RULES[c.kind].why)}</p>`;
     });
   }
+  h += `<div class="row"><button type="button" class="${i.confirmed ? 'ghost' : 'primary'}" data-confirm="${id}">${i.confirmed ? 'Figures confirmed' : 'Confirm these figures'}</button></div>`;
+  h += `<p class="fine">The result stays provisional until you confirm the amount advanced, the payments, the dates, and any fee categories that change which test applies.</p>`;
   return h + `<p class="fine">Labels by ${o.source === 'model' ? 'the on-device model' : 'keyword rules (model not loaded yet)'}.</p></div>`;
 }
 
@@ -162,11 +180,30 @@ function renderForms() {
   $('#forms').innerHTML = Object.values(state.offers).map(formFor).join('');
 }
 
+$('#forms').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-confirm]');
+  if (!btn) return;
+  const o = state.offers[btn.dataset.confirm];
+  if (!o) return;
+  o.input.confirmed = true;
+  renderForms();
+  recompute();
+});
+
 $('#forms').addEventListener('change', (e) => {
   const el = e.target, box = el.closest('[data-offer]');
   if (!box) return;
   const o = state.offers[box.dataset.offer];
+  o.input.confirmed = false;
   if (el.dataset.q) { if (el.value) { o.answers[el.dataset.q] = el.value; deriveFields(o); renderForms(); recompute(); $(`[data-offer="${o.id}"] select, [data-offer="${o.id}"] input`)?.focus(); } return; }
+  if (el.dataset.conflict) {
+    const k = el.dataset.conflict;
+    o.resolved = o.resolved || {};
+    if (el.value === '') { o.resolved[k] = false; o.input[k] = null; }
+    else { o.resolved[k] = true; o.input[k] = Number(el.value); }
+    recompute();
+    return;
+  }
   if (el.dataset.k) {
     const k = el.dataset.k;
     o.input[k] = k === 'assumeNew' ? el.value === 'yes' : ['frequency', 'product', 'fundingStart'].includes(k) ? el.value || null : el.value === '' ? null : Number(el.value);
@@ -198,12 +235,27 @@ function resultCard(o) {
   plain += '.';
   if (r.charges.unusableDeposit) plain += ` ${money(r.charges.unusableDeposit)} is held back as a deposit you cannot use during the loan.`;
   const rangeTxt = r.grid.min != null ? `${r.fmt(r.grid.min)} to ${r.fmt(r.grid.max)} across ${r.grid.count.toLocaleString('en-CA')} tested scenarios` : '';
-  let h = `<article class="offer-result" aria-labelledby="res${o.id}"><h3 id="res${o.id}">Offer ${o.id}</h3><p class="plain">${plain}</p><div class="figures">`;
+  const status = r.provisional
+    ? `<p class="provisional" data-testid="status-${o.id}">Provisional result. Confirm the amount advanced, the payments, the dates and the fee categories above before treating this as a final verdict.</p>`
+    : `<p class="fine confirmed" data-testid="status-${o.id}">Figures confirmed.</p>`;
+  let h = `<article class="offer-result" aria-labelledby="res${o.id}"><h3 id="res${o.id}">Offer ${o.id}</h3>${status}<p class="plain">${plain}</p><div class="figures">`;
   h += `<div class="figure${above ? ' alert' : ''}"><h3>Statutory APR estimate</h3><p class="big" data-testid="apr-${o.id}">${r.point.out.aprs.map(r.fmt).join(' / ') || 'no rate'}${r.point.in ? ` to ${r.point.in.aprs.map(r.fmt).join(' / ')}` : ''}</p>`;
   if (r.point.in) h += `<p class="fine">${r.point.out.aprs.map(r.fmt).join(', ')} with ${esc(tog)} left out, ${r.point.in.aprs.map(r.fmt).join(', ')} with it in.</p>`;
   h += `<p class="verdict" data-testid="verdict-${o.id}">${esc(r.legal.test === 'apr35' ? r.gridText : r.legal.test === 'insufficient' ? `If the 35% test applies: ${r.gridText.charAt(0).toLowerCase()}${r.gridText.slice(1)}` : 'No 35% verdict: see the test that applies below')}</p><p class="fine">${esc(rangeTxt)}</p></div>`;
   h += `<div class="figure"><h3>All-in cost of borrowing</h3><p class="big" data-testid="cost-${o.id}">${money(r.allInCost.with ?? r.allInCost.without)}</p><p class="fine">${r.allInCost.with != null ? `${money(r.allInCost.without)} without ${esc(tog)}. ` : ''}Everything you pay beyond the cash you get, including add-ons you take.</p></div>`;
-  if (r.payday) h += `<div class="figure${r.payday.within ? '' : ' alert'}"><h3>Payday cost test</h3><p class="big">$${r.payday.per100.toFixed(2)} per $100</p><p class="fine">Limit $14 per $100 for exempt payday loans. Simple annualization ${(r.payday.simpleAnnualized * 100).toFixed(0)}%, which is not an actuarial APR.</p></div>`;
+  if (r.payday) {
+    const over = r.payday.with ? !r.payday.without.within || !r.payday.with.within : !r.payday.within;
+    const big = r.payday.with ? `$${r.payday.without.per100.toFixed(2)} to $${r.payday.with.per100.toFixed(2)}` : `$${r.payday.per100.toFixed(2)}`;
+    const rangeNote = r.payday.with ? ` Unclassified add-ons left out: $${r.payday.without.per100.toFixed(2)} per $100. With them in: $${r.payday.with.per100.toFixed(2)} per $100.` : '';
+    const baseNote = r.payday.cashInHand != null && r.payday.advanceUsed != null && r.payday.cashInHand !== r.payday.advanceUsed
+      ? ` The test uses the amount advanced (${money(r.payday.advanceUsed)}), not cash received (${money(r.payday.cashInHand)}).`
+      : '';
+    h += `<div class="figure${over ? ' alert' : ''}"><h3>Payday cost test</h3><p class="big">${big} per $100</p><p class="fine">Limit $14 per $100 for exempt payday loans.${rangeNote}${baseNote} Simple annualization ${(r.payday.simpleAnnualized * 100).toFixed(0)}%, which is not an actuarial APR.</p></div>`;
+  }
+  if (r.threshold?.out != null) {
+    const tIn = r.threshold.in != null ? `, or ${money(r.threshold.in)} with the unclassified add-ons counted` : '';
+    h += `<div class="figure"><h3>Payment that prices at 35%</h3><p class="big">${money(r.threshold.out)}</p><p class="fine">Under ${esc(r.threshold.assumptions)}${tIn}. This offer's payment is ${money(o.input.payment)}. Other conventions and funding dates in the grid can move the line.</p></div>`;
+  }
   h += `</div><div class="legal"><strong>Which test applies.</strong> ${esc(r.legal.reason)}${r.legal.missing.length ? ` <strong>Insufficient information:</strong> ${esc(r.legal.missing.join('; '))}.` : ''} <span class="fine">${r.legal.sources.map((s) => `<a href="${s.url}">${esc(s.title)}</a>`).join(' · ')}</span></div>`;
   h += `<details><summary>How these numbers were worked out</summary><ul>`;
   h += `<li>Credit advanced for the APR: ${money(r.charges.aprOffer.received)}; payment counted for the APR: ${money(r.charges.aprOffer.payments[0].amount)}.</li>`;
@@ -224,7 +276,21 @@ function renderResults() {
     const d = a.result.allInCost.without - b.result.allInCost.without;
     $('#compare').innerHTML = `<h3>Side by side</h3><table><thead><tr><th scope="col"></th><th scope="col" class="num">Offer A</th><th scope="col" class="num">Offer B</th></tr></thead><tbody>${row('Cash in hand', money(a.result.cashInHand), money(b.result.cashInHand))}${row('Total repaid', money(a.result.repaid.without), money(b.result.repaid.without))}${row('All-in cost (add-ons left out)', money(a.result.allInCost.without), money(b.result.allInCost.without))}${row('Statutory APR estimate', apr(a.result), apr(b.result))}${row('35% check', esc(a.result.gridText), esc(b.result.gridText))}</tbody></table><p class="plain" data-testid="compare-line">${d > 0 ? `Offer B costs ${money(d)} less to borrow than Offer A, add-ons left out.` : d < 0 ? `Offer A costs ${money(-d)} less to borrow than Offer B, add-ons left out.` : 'Both cost the same to borrow.'}</p>`;
   } else $('#compare').innerHTML = '';
-  $('#report').innerHTML = buildReport(offers, { mask: $('#maskNames').checked });
+  const includeText = $('#includeOfferText')?.checked === true;
+  $('#report').innerHTML = buildReport(offers, { mask: $('#maskNames').checked, includeText });
+  const preview = $('#redactionPreview');
+  if (preview) {
+    if (!offers.length) { preview.hidden = true; preview.innerHTML = ''; }
+    else {
+      preview.hidden = false;
+      let html = '<h3>Redaction preview</h3><p class="fine">What the masker would do to the offer text if you include it in a printed report. It is pattern-based and can miss a name.</p>';
+      for (const o of offers) {
+        const p = redactionPreview(o.text || '');
+        html += `<p class="fine"><strong>Offer ${o.id}</strong>${p.changed ? '' : ' (no pattern matched)'}</p><pre class="preview" aria-label="Redaction preview for offer ${o.id}">${esc(p.masked)}</pre>`;
+      }
+      preview.innerHTML = html;
+    }
+  }
 }
 
 // ---------- wiring ----------
@@ -233,6 +299,7 @@ $('#readB').addEventListener('click', () => read('B'));
 document.querySelectorAll('[data-sample]').forEach((b) => b.addEventListener('click', () => { const id = b.dataset.sample; $(`#text${id}`).value = SAMPLES[id]; read(id); }));
 $('#toggleB').addEventListener('click', (e) => { const col = $('#colB'); col.hidden = !col.hidden; e.target.setAttribute('aria-expanded', String(!col.hidden)); if (!col.hidden) $('#textB').focus(); });
 $('#maskNames').addEventListener('change', renderResults);
+$('#includeOfferText')?.addEventListener('change', renderResults);
 $('#printBtn').addEventListener('click', () => { renderResults(); window.print(); });
 
 // The page downloads every file into the cache, one at a time with retries, so a failed download

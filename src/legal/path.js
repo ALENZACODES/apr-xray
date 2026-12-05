@@ -1,6 +1,8 @@
 // Which test applies. Draft decision table; see REVIEW_STATUS.
 import { SOURCES, REVIEW_STATUS } from './sources.js';
 
+export const PAYDAY_LIMIT_PER_100 = 14;
+
 export const PAYDAY_CONDITIONS = [
   ['isPaydayForm', 'Repaid by post-dated cheque, pre-authorized debit or similar future payment (s.347.1(1))'],
   ['notBank', 'Lender is not a bank or other financial institution named in s.347.1(2)'],
@@ -11,6 +13,7 @@ export const PAYDAY_CONDITIONS = [
 /**
  * facts: {product: 'instalment'|'payday'|'commercial'|'pawn'|'mortgage'|'card'|'line_of_credit'|'tax_rebate'|null,
  *         signedBefore2025: boolean|null, advance, termDays, totalCost, conditions: {key: true|false|null}}
+ * totalCost may be a number or {min, max} when unclassified add-ons make the cost a range.
  * Returns {test: 'apr35'|'payday14'|'out_of_scope'|'insufficient', reason, missing: string[], sources}
  */
 export function legalPath(facts) {
@@ -36,17 +39,42 @@ export function legalPath(facts) {
     else if (v == null) unknown.push(label);
   }
   if (failed.length) return out('apr35', `Not an exempt payday loan (${failed.join('; ')}), so the 35% APR test applies.`, [], [SOURCES.s347, SOURCES.s3471]);
+
+  // s.347.1(2)(a.1): the exemption also requires that the cost of borrowing not exceed the prescribed limit.
+  const band = costBand(facts.totalCost);
+  if (band && facts.advance > 0) {
+    const low = paydayTest(facts.advance, band.min, facts.termDays);
+    const high = paydayTest(facts.advance, band.max, facts.termDays);
+    if (!low.within) {
+      return out('apr35', `Not an exempt payday loan (the total cost of borrowing is $${low.per100.toFixed(2)} per $100 advanced, above the $${PAYDAY_LIMIT_PER_100} limit in s.347.1(2)(a.1)), so the 35% APR test applies.`, [], [SOURCES.s347, SOURCES.s3471, SOURCES.regs]);
+    }
+    if (!high.within) {
+      return out('insufficient', 'Whether the payday exemption applies depends on whether unclassified add-ons count toward the cost of borrowing. At the lower cost the $14 per $100 limit is met; at the higher cost it is not (s.347.1(2)(a.1)).', ['Whether unclassified add-ons are part of the cost of borrowing'], [SOURCES.s3471, SOURCES.regs]);
+    }
+  } else {
+    unknown.push('Total cost of borrowing against the $14 per $100 limit (s.347.1(2)(a.1))');
+  }
+
   if (unknown.length) return out('insufficient', 'Whether the payday exemption applies depends on facts not in the offer.', unknown, [SOURCES.s3471]);
   return out('payday14', 'Exempt payday loan: the total cost of borrowing must not exceed 14% of the amount advanced. Provincially authorized default and dishonoured-payment charges are not counted (SOR/2024-114, s.3).', [], [SOURCES.s3471, SOURCES.regs]);
 }
 
-/** The payday cost test. Cost and advance in dollars. */
+function costBand(totalCost) {
+  if (totalCost == null || totalCost === '') return null;
+  if (typeof totalCost === 'number') return Number.isFinite(totalCost) ? { min: totalCost, max: totalCost } : null;
+  if (Number.isFinite(totalCost.min) && Number.isFinite(totalCost.max)) {
+    return { min: Math.min(totalCost.min, totalCost.max), max: Math.max(totalCost.min, totalCost.max) };
+  }
+  return null;
+}
+
+/** The payday cost test. Cost and advance in dollars. Advance is the amount advanced, not cash in hand after fees. */
 export function paydayTest(advance, totalCost, termDays) {
   const per100 = (totalCost / advance) * 100;
   return {
     per100,
-    limitPer100: 14,
-    within: per100 <= 14 + 1e-9,
+    limitPer100: PAYDAY_LIMIT_PER_100,
+    within: per100 <= PAYDAY_LIMIT_PER_100 + 1e-9,
     simpleAnnualized: termDays ? (per100 / 100) * (365 / termDays) : null,
   };
 }

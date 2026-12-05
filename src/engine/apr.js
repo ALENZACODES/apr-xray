@@ -282,6 +282,47 @@ export function evaluate(offer) {
 }
 
 /**
+ * Payment amount that prices the offer at a target APR, holding the advance,
+ * count, frequency, convention and funding date fixed. Returns null when a
+ * single rate at the target cannot be bracketed. Assumptions are those on
+ * the offer; the caller should state them.
+ */
+export function paymentForApr(offer, targetApr = LIMIT) {
+  if (!offer?.payments?.[0] || !(offer.payments[0].count > 0)) return null;
+  const ev = (amount) => {
+    try {
+      return evaluate({ ...offer, payments: offer.payments.map((p, i) => (i === 0 ? { ...p, amount } : p)) });
+    } catch {
+      return { status: 'none', aprs: [] };
+    }
+  };
+  let lo = 0;
+  let hi = Math.max(Number(offer.payments[0].amount) || 0, Number(offer.received) || 0, 1);
+  let rHi = ev(hi);
+  for (let k = 0; k < 24 && (rHi.status !== 'single' || rHi.aprs[0] < targetApr); k++) {
+    hi *= 2;
+    if (hi > 1e9) return null;
+    rHi = ev(hi);
+  }
+  if (rHi.status !== 'single' || rHi.aprs[0] < targetApr) return null;
+  for (let i = 0; i < 80; i++) {
+    const mid = (lo + hi) / 2;
+    const r = ev(mid);
+    if (r.status !== 'single') {
+      // A very small payment can have no rate. Keep the known-good high end.
+      lo = mid;
+      continue;
+    }
+    if (r.aprs[0] > targetApr + LIMIT_TOL) hi = mid;
+    else lo = mid;
+  }
+  const amount = (lo + hi) / 2;
+  const r = ev(amount);
+  if (r.status !== 'single' || Math.abs(r.aprs[0] - targetApr) > 1e-5) return null;
+  return amount;
+}
+
+/**
  * Format an APR fraction as a percentage string. Values within 0.0001 of
  * 0.35 (0.01 percentage points of 35) get four decimals. All others get two.
  * @param {number} apr fraction, for example 0.4758

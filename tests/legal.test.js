@@ -46,12 +46,15 @@ test('legal path: each row of the decision table', () => {
   assert.equal(legalPath({ product: 'instalment', signedBefore2025: true }).test, 'insufficient');
   const unknown = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: {} });
   assert.equal(unknown.test, 'insufficient');
-  assert.equal(unknown.missing.length, 4);
+  assert.equal(unknown.missing.length, 5);
+  assert.match(unknown.missing.join(), /Total cost/);
   const all = { isPaydayForm: true, notBank: true, licensed: true, designated: true };
-  assert.equal(legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: all }).test, 'payday14');
-  assert.equal(legalPath({ product: 'payday', assumeNew: true, advance: 2000, termDays: 14, conditions: all }).test, 'apr35');
-  assert.equal(legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 90, conditions: all }).test, 'apr35');
-  assert.equal(legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: { ...all, licensed: false } }).test, 'apr35');
+  assert.equal(legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: all }).test, 'insufficient');
+  assert.match(legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: all }).missing.join(), /Total cost/);
+  assert.equal(legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: all, totalCost: 70 }).test, 'payday14');
+  assert.equal(legalPath({ product: 'payday', assumeNew: true, advance: 2000, termDays: 14, conditions: all, totalCost: 70 }).test, 'apr35');
+  assert.equal(legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 90, conditions: all, totalCost: 70 }).test, 'apr35');
+  assert.equal(legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: { ...all, licensed: false }, totalCost: 70 }).test, 'apr35');
 });
 test('payday cost test: $14 per $100 is within the limit, $15 is not', () => {
   const a = paydayTest(500, 70, 14);
@@ -59,4 +62,32 @@ test('payday cost test: $14 per $100 is within the limit, $15 is not', () => {
   assert.ok(a.within);
   assert.ok(Math.abs(a.simpleAnnualized - 3.65) < 1e-9);
   assert.equal(paydayTest(500, 75, 14).within, false);
+});
+test('payday exemption fails when the cost exceeds $14 per $100, even at the exact $500 / $575 example', () => {
+  const all = { isPaydayForm: true, notBank: true, licensed: true, designated: true };
+  const over = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: all, totalCost: 75 });
+  assert.equal(over.test, 'apr35');
+  assert.match(over.reason, /s\.347\.1\(2\)\(a\.1\)|14/);
+  // Cost alone is enough to refuse the exemption when the other conditions are still unknown.
+  const unknown = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: {}, totalCost: 75 });
+  assert.equal(unknown.test, 'apr35');
+  // Exactly at the cap remains eligible if the other conditions are met.
+  assert.equal(legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: all, totalCost: 70 }).test, 'payday14');
+  // One cent over the cap is not exempt.
+  const penny = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: all, totalCost: 70.01 });
+  assert.equal(penny.test, 'apr35');
+  // A range that sits on both sides of the cap is not a final exemption.
+  const mid = legalPath({ product: 'payday', assumeNew: true, advance: 500, termDays: 14, conditions: all, totalCost: { min: 70, max: 75 } });
+  assert.equal(mid.test, 'insufficient');
+  assert.match(mid.missing.join(), /unclassified add-ons/i);
+});
+test('an unclassified up-front add-on is shown both ways, not only the higher APR reading', () => {
+  const unknown = applyCharges({ ...base, charges: [{ kind: 'addon', amount: 99, timing: 'upfront', required: null, name: 'Protection' }] });
+  assert.equal(unknown.aprOffer.received, 3000);
+  assert.deepEqual(unknown.toggles, [{ name: 'Protection', upfront: 99 }]);
+  assert.equal(unknown.cashInHand, 2901);
+  const req = applyCharges({ ...base, charges: [{ kind: 'addon', amount: 99, timing: 'upfront', required: true }] });
+  assert.equal(req.aprOffer.received, 2901);
+  const opt = applyCharges({ ...base, charges: [{ kind: 'addon', amount: 99, timing: 'upfront', required: false }] });
+  assert.equal(opt.aprOffer.received, 3000);
 });

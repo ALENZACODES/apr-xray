@@ -6,8 +6,9 @@
  * - a time convention (equal periods once, then days365 and actual for each
  *   funding date in the window),
  * - a funding date (dated conventions only),
- * - an on or off state for each toggle. A toggle adds its perPayment amount to
- *   every payment when it is on.
+ * - an on or off state for each toggle. A per-payment toggle adds its amount to
+ *   every payment when it is on. An up-front toggle reduces the credit advanced
+ *   when it is on (counted as interest).
  *
  * min and max are APR fractions (0.4744 means 47.44%).
  */
@@ -64,7 +65,9 @@ export function runGrid(offer, opts = {}) {
     throw new Error('runGrid: explicit dates or cash flows cannot be shifted by funding date');
   }
   for (const t of toggles) {
-    if (!Number.isFinite(t.perPayment)) throw new Error(`runGrid: toggle ${t.name} needs a numeric perPayment`);
+    if (!Number.isFinite(t.perPayment) && !Number.isFinite(t.upfront)) {
+      throw new Error(`runGrid: toggle ${t.name} needs a numeric perPayment or upfront amount`);
+    }
   }
   const dated = conventions.filter((c) => c !== 'equal');
   for (const c of dated) {
@@ -89,16 +92,21 @@ export function runGrid(offer, opts = {}) {
   for (const job of jobs) {
     const base = buildFlows({ ...offer, convention: job.convention, funded: job.funded ?? offer.funded });
     for (let bits = 0; bits < stateCount; bits++) {
-      let extra = 0;
+      let extraPay = 0, extraUp = 0;
       const on = [];
       for (let j = 0; j < toggleCount; j++) {
         if (bits & (1 << j)) {
-          extra += toggles[j].perPayment;
+          extraPay += toggles[j].perPayment || 0;
+          extraUp += toggles[j].upfront || 0;
           on.push(toggles[j].name);
         }
       }
-      // Index 0 is the advance. Each later flow is a payment, so raising the payment lowers its amount.
-      const flows = extra === 0 ? base : base.map((f, k) => (k === 0 ? f : { amount: f.amount - extra, t: f.t }));
+      // Index 0 is the advance. Counting an up-front add-on as interest reduces it.
+      // Each later flow is a payment, so raising the payment lowers its (already negative) amount.
+      const flows = (extraPay === 0 && extraUp === 0) ? base : base.map((f, k) => {
+        if (k === 0) return extraUp ? { amount: f.amount - extraUp, t: f.t } : f;
+        return extraPay ? { amount: f.amount - extraPay, t: f.t } : f;
+      });
       const us = solveRates(flows, hints.get(bits));
       const r = ratesFromRoots(us);
       if (r.status === 'single') hints.set(bits, us[0]);
