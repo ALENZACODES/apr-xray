@@ -28,20 +28,26 @@ $('#reviewStatus').textContent = REVIEW_STATUS;
 // ---------- model loading (the engine and manual form work before this finishes) ----------
 async function loadModel() {
   const badge = $('#badge-model');
-  try {
-    const heads = await (await fetch(new URL('../../models/heads.json', import.meta.url))).json();
-    const { loadEmbedder } = await import('./embedder.js');
-    const embed = await loadEmbedder();
-    await embed(['warm up']);
-    state.heads = heads;
-    state.model = embed;
-    badge.textContent = 'Model: ready, on this device';
-    badge.classList.add('ok');
-    for (const id of Object.keys(state.offers)) if (state.offers[id].source === 'rules') await read(id);
-  } catch (e) {
-    console.error(e);
-    badge.textContent = 'Model: unavailable, using keyword rules';
+  let lastErr;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const heads = await (await fetch(new URL('../../models/heads.json', import.meta.url))).json();
+      const { loadEmbedder } = await import('./embedder.js');
+      const embed = await loadEmbedder();
+      await embed(['warm up']);
+      state.heads = heads;
+      state.model = embed;
+      badge.textContent = 'Model: ready, on this device';
+      badge.classList.add('ok');
+      for (const id of Object.keys(state.offers)) if (state.offers[id].source === 'rules') await read(id);
+      return;
+    } catch (e) {
+      lastErr = e;
+      await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+    }
   }
+  console.error(lastErr);
+  badge.textContent = 'Model: unavailable, using keyword rules';
 }
 
 // ---------- reading ----------
@@ -318,6 +324,7 @@ async function fillCache(version, files) {
     }
   }
 }
+function startOffline() {
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register(new URL('../../sw.js', import.meta.url), { scope: new URL('../../', import.meta.url).pathname }).then(async (reg) => {
     const worker = () => navigator.serviceWorker.controller || reg.active;
@@ -338,4 +345,5 @@ if ('serviceWorker' in navigator) {
     worker()?.postMessage('info');
   }).catch(() => { $('#badge-offline').textContent = 'Offline: not available'; });
 }
-loadModel();
+}
+loadModel().finally(startOffline);
