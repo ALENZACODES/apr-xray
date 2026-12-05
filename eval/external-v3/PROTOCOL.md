@@ -28,3 +28,17 @@ The same rules as `eval/external-v2/PROTOCOL.md`:
 - other: totals, cost of borrowing, per-$100 figures, legal caps, contingent charges, ranges offered in general, dates, licence numbers.
 
 Numbers without a tag are other.
+
+## The set as built (written before the frozen reader was run on it)
+
+Pages were fetched on December 5, 2026, after the freeze commit. 34 excerpts from 19 publishers: Avant, Best Egg, Citi, Discover, Happy Money, Harmoney, LendingClub, MONEYME, Moneysmart (ASIC), OneMain Financial, OppLoans, Plenti, Prosper, Upgrade, Upstart, Wells Fargo, Wisr, LendingMate and SkyCap Financial. Most are US and Australian instalment-loan examples, with two Canadian lenders and one Australian regulator page. That is a different market mix from the two development sets, which were mostly Canadian payday pages, so this is also a test of how the reader handles wording it was not built around.
+
+Pages that refused the fetch or returned no readable text were skipped, not replaced by hand-picked text: CFPB, Fairstone, FCNB, Marcus, Mogo, Oportun, Rise, SoFi, PNC, Universal Credit, Cashco, Nyble, Symple, Money Mart. Pages that loaded but had no worked example with dollar figures were skipped too (Achieve, CashNetUSA, ForaCredit, LightStream, NetCredit, Possible, the Saskatchewan FCAA page). Eight excerpts carry no tagged numbers on purpose (a default rate increase, an income threshold, general rate and amount ranges, legal fee caps, state minimum loan sizes), so a reader that fills those numbers is scored wrong.
+
+How the rules were applied where the wording was new:
+
+- The amount a borrower "will receive", has "deposited", the "amount financed" or the "Advance Proceeds" is other. The advance is the loan amount.
+- A comparison rate (Australia) is a rate stated for the example loan, so it is rate.
+- A stated total of all repayments, interest totals and "total cost" figures are other.
+- A $0 establishment fee is still a named fee, so it is fee.
+- Where one sentence gives two separate example loans (Best Egg), each loan is its own excerpt, cut at the semicolon or comma between them.
