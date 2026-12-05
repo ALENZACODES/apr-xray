@@ -1,6 +1,6 @@
 {
  "base": "https://alenza.dev/apr-xray/",
- "date": "2026-12-05T02:44:20.969Z",
+ "date": "2026-12-05T03:16:58.537Z",
  "results": [
   {
    "name": "page loads",
@@ -20,12 +20,22 @@
   {
    "name": "model loads from the site itself",
    "ok": true,
-   "detail": "1193 ms to ready"
+   "detail": "2787 ms to ready"
   },
   {
    "name": "browser embedding matches the training embedding",
    "ok": true,
    "detail": "cosine 1.0000000"
+  },
+  {
+   "name": "Offer A is provisional until confirmed",
+   "ok": true,
+   "detail": "Provisional result. Confirm the amount advanced, the payments, the dates and the fee categories above before treating this as a final verdict."
+  },
+  {
+   "name": "Offer A marked confirmed after review",
+   "ok": true,
+   "detail": ""
   },
   {
    "name": "Offer A statutory estimate 47.58% to 52.42%",
@@ -68,7 +78,17 @@
    "detail": "Offer B costs $657 less to borrow than Offer A, add-ons left out."
   },
   {
-   "name": "report masks names and account numbers",
+   "name": "redaction preview masks the name and account number",
+   "ok": true,
+   "detail": "Redaction previewWhat the masker would do to the offer text if you include it in a printed report. It is pattern-based and can miss a name.Offer AHi [name], account number [number]. Borrow $3,000 toda"
+  },
+  {
+   "name": "report omits offer text by default",
+   "ok": true,
+   "detail": "APR X-Ray audit reportPrepared 2026-12-04 in the browser. Estimate and general information, not legal or financial advice. Draft decision tables dated December 4, 2026. Not independently reviewed by a"
+  },
+  {
+   "name": "report masks names and account numbers when offer text is included",
    "ok": true,
    "detail": ""
   },
@@ -134,8 +154,8 @@
   "https://alenza.dev/apr-xray/src/ui/extract.js",
   "https://alenza.dev/apr-xray/src/ui/compute.js",
   "https://alenza.dev/apr-xray/src/ui/report.js",
-  "https://alenza.dev/apr-xray/src/engine/apr.js",
   "https://alenza.dev/apr-xray/src/ui/mask.js",
+  "https://alenza.dev/apr-xray/src/engine/apr.js",
   "https://alenza.dev/apr-xray/src/engine/grid.js",
   "https://alenza.dev/apr-xray/src/engine/dates.js",
   "https://alenza.dev/apr-xray/models/heads.json",
@@ -144,10 +164,10 @@
   "https://alenza.dev/apr-xray/src/reader/tokenizer.js",
   "https://alenza.dev/apr-xray/models/Xenova/all-MiniLM-L6-v2/tokenizer.json",
   "https://alenza.dev/apr-xray/models/Xenova/all-MiniLM-L6-v2/onnx/model_quantized.onnx",
-  "https://alenza.dev/apr-xray/index.html",
   "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4=",
   "https://alenza.dev/apr-xray/vendor/ort-wasm-simd-threaded.mjs",
   "https://alenza.dev/apr-xray/vendor/ort-wasm-simd-threaded.wasm",
+  "https://alenza.dev/apr-xray/index.html",
   "chrome-extension://ocbcgldcgconaapimbdehkoadpjodhdk/inline/injected.js"
  ]
 }
