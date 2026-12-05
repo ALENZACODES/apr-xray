@@ -33,7 +33,7 @@ const text = (sel) => b.evaluate(`document.querySelector(${JSON.stringify(sel)})
 const settle = (id, value) => b.evaluate(`(() => { let n = 0; for (let k = 0; k < 10; k++) { const el = [...document.querySelectorAll('[data-offer="${id}"] select[id^="gs${id}-"]')].find(x => x.value === 'unknown'); if (!el) break; el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event('change', { bubbles: true })); n++; } return n; })()`);
 // Tick "I checked this against my offer" for every value, as a person would after comparing.
 const tickAll = (id) => b.evaluate(`(() => { let n = 0; for (let k = 0; k < 20; k++) { const cb = document.querySelector('[data-offer="${id}"] [data-review]:not(:checked)'); if (!cb) break; cb.checked = true; cb.dispatchEvent(new Event('change', { bubbles: true })); n++; } return n; })()`);
-const confirmState = (id) => b.evaluate(`JSON.stringify({ disabled: document.querySelector('[data-confirm="${id}"]')?.disabled, blockers: window.__aprx.confirmationBlockers(window.__aprx.offers.${id}) })`).then(JSON.parse);
+const confirmState = (id) => b.evaluate(`JSON.stringify({ disabled: document.querySelector('[data-confirm="${id}"]')?.disabled, label: document.querySelector('[data-confirm="${id}"]')?.textContent, blockers: window.__aprx.confirmationBlockers(window.__aprx.offers.${id}) })`).then(JSON.parse);
 
 try {
   await b.send('Network.enable');
@@ -282,7 +282,7 @@ try {
   await tickAll('A');
   const afterTick = await confirmState('A');
   check('confirm turns on once the changed schedule is checked again', afterTick.disabled === false && afterTick.blockers.length === 0, JSON.stringify(afterTick));
-  // A stated total that does not match the figures blocks confirmation until fixed or acknowledged.
+  // A stated total that does not match the figures blocks an ordinary confirmation; keeping them is marked as a conflict.
   await b.evaluate(`document.querySelector('#textA').value = '$1,000 loan. 12 monthly payments of $99.67. Total amount payable: $1,300.', document.querySelector('#readA').click(), true`);
   await b.waitFor(`window.__aprx.offers.A.text.includes('$1,300') && !!window.__aprx.offers.A.result`, 10000);
   await answer('A', { '$1,000': 'advance', '12': 'count', '$99.67': 'payment', '$1,300': 'other' });
@@ -291,7 +291,10 @@ try {
   check('a stated-total mismatch blocks confirmation', mism.disabled === true && mism.blockers.some((x) => /stated total/.test(x)) && !!(await b.evaluate(`!!document.querySelector('[data-testid="totals-mismatch"]')`)), JSON.stringify(mism));
   await b.evaluate(`(() => { const el = document.querySelector('[data-offer="A"] [data-k="totalsAck"]'); el.checked = true; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   const acked = await confirmState('A');
-  check('ticking that the offer was checked releases the mismatch blocker', acked.disabled === false && acked.blockers.length === 0, JSON.stringify(acked));
+  check('keeping the figures is offered only as a marked conflict, not an ordinary confirmation', acked.disabled === false && acked.blockers.length === 0 && /stated total still conflicts/.test(acked.label || ''), JSON.stringify(acked));
+  await b.evaluate(`document.querySelector('[data-offer="A"] [data-confirm]').click(), true`);
+  const keptStatus = await b.evaluate(`document.querySelector('[data-testid="status-A"]')?.textContent || ''`);
+  check('the result says "User-selected figures; stated total still conflicts"', /User-selected figures; stated total still conflicts/.test(keptStatus), keptStatus);
   await b.evaluate(`document.querySelector('#results').scrollIntoView(), true`);
   await shot('5-payday');
 

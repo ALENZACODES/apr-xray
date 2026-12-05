@@ -5,7 +5,8 @@ import { ROLE_LABEL } from '../reader/roles.js';
 import { CHARGE_RULES } from '../legal/charges.js';
 import { REVIEW_STATUS } from '../legal/sources.js';
 import { SETTLEMENTS } from './extract.js';
-import { reviewItems, isReviewed, chargeKey } from './confirm.js';
+import { reviewItems, isReviewed, chargeKey, confirmationStatus, CONFLICT_STATUS } from './confirm.js';
+import { checkStatedTotals } from './extract.js';
 
 const SETTLE = Object.fromEntries(SETTLEMENTS);
 
@@ -18,9 +19,12 @@ export function buildReport(offers, { mask = true, includeText = false, date = n
     if (!o.result?.ready) continue;
     const r = o.result;
     h += `<h2>Offer ${o.id}</h2>`;
-    h += r.provisional
+    const conflictRows = confirmationStatus(o) === 'conflict' ? checkStatedTotals(o.input, o.fields?.stated || {}).filter((t) => !t.ok) : [];
+    h += conflictRows.length
+      ? `<p><strong>Confirmation status: ${CONFLICT_STATUS}.</strong> The user kept figures that do not match the offer: ${conflictRows.map((t) => `stated ${t.kind === 'repay' ? 'total repayment' : t.kind === 'cost' ? 'cost of borrowing' : 'cash received'} ${esc(money(t.stated))}, figures give ${esc(money(t.calculated))}`).join('; ')}.</p>`
+      : r.provisional
       ? `<p><strong>Confirmation status: Provisional.</strong> The figures for Offer ${o.id} had not been confirmed when this report was prepared.</p>`
-      : `<p><strong>Confirmation status: Confirmed.</strong> The amount advanced, payments and dates were confirmed by the user. This is not a per-field legal certification.</p>`;
+      : `<p><strong>Confirmation status: Confirmed.</strong> The user ticked the loan amount, the payment schedule and each charge as checked against the offer. That records a review; it does not independently verify the reading, and it is not a legal certification.</p>`;
     h += `<p><strong>Funding assumptions:</strong> headline figures use days divided by 365 with funding on ${esc(o.input.fundingStart)}${o.input.frequency === 'single' ? ` and one payment ${esc(String(o.input.termDays))} days later` : ''}. The range also tests ${o.input.frequency === 'single' ? 'actual/actual' : 'equal periods and actual/actual'} and every funding date for the next 365 days.</p>`;
     if (includeText) h += `<p><strong>Offer text${mask ? ' (personal details the masker recognized are hidden)' : ' (included as entered)'}:</strong> ${esc(m(o.text))}</p>`;
     else h += `<p>Offer text was left out of this report.</p>`;

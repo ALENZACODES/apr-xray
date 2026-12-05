@@ -20,7 +20,9 @@ const fakeModel = (text, labels) => findNumbers(text).map((s) => ({ ...s, ...(la
 const pick = (out, t) => out.find((s) => s.text === t);
 
 test('every semantic type maps back to an evaluation label', () => {
-  assert.equal(SEMANTIC_TYPES.length, 12);
+  assert.equal(SEMANTIC_TYPES.length, 15);
+  assert.equal(SEMANTIC_ROLE.net_proceeds, 'other');
+  assert.equal(SEMANTIC_ROLE.product_range, 'other');
   for (const t of SEMANTIC_TYPES) assert.ok(t in SEMANTIC_ROLE, t);
   assert.equal(SEMANTIC_ROLE.contingent_charge, 'other');
   assert.equal(SEMANTIC_ROLE.regulatory_limit, 'other');

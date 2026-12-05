@@ -2,7 +2,7 @@
 import { PERIODS_PER_YEAR } from '../engine/apr.js';
 import { findFrequency } from '../reader/find.js';
 
-const PER_RE = /^\s*(?:\)|,)?\s*(per|each|every|a|\/)\s*(payment|instal?ment|week|month|weekly|monthly|bi-?weekly|time)|^\s*(weekly|monthly|bi-?weekly)/i;
+const PER_RE = /^\s*(?:\)|,)?\s*(per|each|every|a|\/)\s*(payment|instal{1,2}ment|week|month|weekly|monthly|bi-?weekly|time)|^\s*(weekly|monthly|bi-?weekly)/i;
 
 function best(spans, role) {
   return spans.filter((s) => s.role === role && s.accepted).sort((a, b) => b.confidence - a.confidence)[0] || null;
@@ -76,6 +76,7 @@ export function settlementOf(text, s, perPayment) {
 function statedTotals(spans) {
   const out = {};
   for (const s of spans) {
+    if (s.meta?.proceeds && s.role === 'other' && !out.proceeds) out.proceeds = { value: s.value, span: s };
     const t = s.meta?.total;
     if (t === 'repay' && !out.repay) out.repay = { value: s.value, span: s };
     if (t === 'cost' && !out.cost) out.cost = { value: s.value, span: s };
@@ -100,13 +101,19 @@ export function resolveCharge(c, input = {}) {
  */
 export function checkStatedTotals(input = {}, stated = {}) {
   const out = [];
+  const close = (a, b) => Math.abs(a - b) <= Math.max(1, 0.01 * b);
+  // Cash received: the amount borrowed minus the charges taken off it must match what the offer says you receive.
+  if (stated.proceeds && input.advance > 0) {
+    const off = (input.charges || []).map((c) => resolveCharge(c, input)).filter((c) => c.settlement === 'deducted_from_advance' && c.timing !== 'per_payment' && c.amount > 0).reduce((a, c) => a + c.amount, 0);
+    const v = stated.proceeds.value;
+    out.push({ kind: 'proceeds', stated: v, calculated: round2(input.advance - off), calculatedWithCharges: null, ok: close(v, input.advance - off) });
+  }
   if (!(input.payment > 0) || !(input.count > 0)) return out;
   // Contingent charges are not part of the scheduled cost; charges already inside the payments are not added again.
   const charges = (input.charges || []).map((c) => resolveCharge(c, input)).filter((c) => c.settlement !== 'contingent' && c.settlement !== 'included_in_payments');
   const perPay = charges.filter((c) => c.timing === 'per_payment' && c.amount > 0).reduce((a, c) => a + c.amount, 0);
   const base = input.payment * input.count;
   const withPer = (input.payment + perPay) * input.count;
-  const close = (a, b) => Math.abs(a - b) <= Math.max(1, 0.01 * b);
   if (stated.repay) {
     const v = stated.repay.value;
     out.push({ kind: 'repay', stated: v, calculated: round2(base), calculatedWithCharges: perPay ? round2(withPer) : null, ok: close(v, base) || (perPay > 0 && close(v, withPer)) });

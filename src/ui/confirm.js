@@ -20,6 +20,10 @@ export function reviewItems(offer) {
   (i.charges || []).forEach((c, n) => {
     items.push({ key: chargeKey(c, n), label: `the ${c.name || 'charge'}`, sig: JSON.stringify([c.amountType, c.amount, c.percent, c.basis, c.dollarAmount, c.kind, c.timing, c.settlement, c.required]) });
   });
+  // A cost the app treats as already inside the repayment is checked too: leaving a fee out is a decision.
+  (offer?.fields?.included || []).forEach((c) => {
+    items.push({ key: `i${c.span?.start ?? c.name}`, label: `that the ${c.name || 'cost'} (${c.amount}) is already inside the repayment`, sig: String(c.amount) });
+  });
   return items;
 }
 export const isReviewed = (offer, item) => offer?.reviewed?.[item.key] === item.sig;
@@ -69,29 +73,47 @@ export function confirmationBlockers(offer) {
     blockers.push('Enter the days until the payment is due');
   }
   if (!input.fundingStart) blockers.push('Enter the funding date');
-  // A stated total that does not match the entered figures blocks confirmation until it is fixed or acknowledged.
+  // A stated total that does not match the entered figures blocks an ordinary confirmation. The user can keep their
+  // own figures, but the result is then marked "User-selected figures; stated total still conflicts", never plain confirmed.
   const totals = checkStatedTotals(input, offer?.fields?.stated || {});
   if (totals.some((t) => !t.ok) && input.totalsAck !== totalsSig(totals)) {
-    blockers.push("Resolve the difference with the offer's stated total, or tick that you checked it against the offer");
+    blockers.push("Fix the figures so they match the offer's stated total, or choose to keep your own figures with the conflict shown on the result");
   }
   for (const it of reviewItems(offer)) if (!isReviewed(offer, it)) blockers.push(`Tick that you checked ${it.label} against your offer`);
   return [...new Set(blockers)];
 }
 
+/** True when the entered figures still conflict with a total the offer states and the user chose to keep them. */
+export function totalsConflict(offer) {
+  const totals = checkStatedTotals(offer?.input || {}, offer?.fields?.stated || {});
+  return totals.some((t) => !t.ok) && offer?.input?.totalsAck === totalsSig(totals);
+}
+export const CONFLICT_STATUS = 'User-selected figures; stated total still conflicts';
+
+/** 'provisional' | 'confirmed' | 'conflict' (confirmed by the user while a stated total still disagrees). */
+export function confirmationStatus(offer) {
+  if (!offer?.input?.confirmed || confirmationBlockers(offer).length) return 'provisional';
+  return totalsConflict(offer) ? 'conflict' : 'confirmed';
+}
+
 export function confirmButtonState(offer) {
   const blockers = confirmationBlockers(offer);
+  const conflict = blockers.length === 0 && totalsConflict(offer);
   const confirmed = !!offer?.input?.confirmed && blockers.length === 0;
   return {
     blockers,
     disabled: blockers.length > 0,
     confirmed,
-    label: confirmed ? 'You have confirmed the entered figures' : 'Confirm these figures',
-    blockClass: blockers.length ? 'provisional' : 'fine',
+    conflict,
+    label: confirmed ? (conflict ? `Kept: ${CONFLICT_STATUS}` : 'You have confirmed the entered figures') : conflict ? 'Keep my figures (stated total still conflicts)' : 'Confirm these figures',
+    blockClass: blockers.length || conflict ? 'provisional' : 'fine',
     blockText: blockers.length
       ? `The result stays provisional until these are resolved: ${blockers.join('; ')}.`
-      : confirmed
-        ? 'You checked each figure against your offer and confirmed them. This is not a legal certification.'
-        : 'Every figure has been checked against your offer. Confirm to mark the result as confirmed.',
+      : conflict
+        ? `Your figures do not match a total the offer states. You can keep them, but the result and report will say: ${CONFLICT_STATUS}. This is not an ordinary confirmation.`
+        : confirmed
+          ? 'You ticked the loan amount, the payment schedule and each charge as checked against your offer. That records your review; it does not prove the reading is right, and it is not a legal certification.'
+          : 'The loan amount, the payment schedule and each charge are ticked as checked. Confirm to record your review.',
   };
 }
 
@@ -103,5 +125,6 @@ export function tryConfirm(offer) {
     return { confirmed: false, blockers };
   }
   offer.input.confirmed = true;
-  return { confirmed: true, blockers: [] };
+  offer.input.conflict = totalsConflict(offer);
+  return { confirmed: true, conflict: offer.input.conflict, blockers: [] };
 }
