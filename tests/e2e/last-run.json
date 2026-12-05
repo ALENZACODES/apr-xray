@@ -1,6 +1,6 @@
 {
  "base": "https://alenza.dev/apr-xray/",
- "date": "2026-12-05T03:27:52.416Z",
+ "date": "2026-12-05T03:51:56.518Z",
  "results": [
   {
    "name": "page loads",
@@ -20,7 +20,7 @@
   {
    "name": "model loads from the site itself",
    "ok": true,
-   "detail": "2600 ms to ready"
+   "detail": "1933 ms to ready"
   },
   {
    "name": "browser embedding matches the training embedding",
@@ -138,14 +138,29 @@
    "detail": "{\"ready\":true,\"per100\":14.000000000000002,\"legal\":\"insufficient\",\"labels\":[[\"$500\",\"advance\",true],[\"$570\",\"payment\",true],[\"14\",\"term\",true]]}"
   },
   {
-   "name": "payday $500 repaid at $575 is not treated as exempt",
+   "name": "payday $500 repaid at $575 is not treated as an exempt payday loan",
    "ok": true,
-   "detail": "{\"ready\":true,\"per100\":15,\"legal\":\"apr35\"}"
+   "detail": "{\"ready\":true,\"per100\":15,\"legal\":\"insufficient\"}"
+  },
+  {
+   "name": "payday $500 repaid at $575 applies the 35% test once excluded charges are known not to be in the figures",
+   "ok": true,
+   "detail": "{\"legal\":\"apr35\",\"per100\":15}"
   },
   {
    "name": "fractional payment count shows an error and no verdict",
    "ok": true,
-   "detail": "{\"ready\":false,\"errors\":[\"Number of payments must be a whole number greater than zero\",\"A single-payment schedule must have exactly one payment\"],\"status\":\"This offer cannot be scored until the inputs are fixed: Number of payments must be a whole number greater than zero; A single-payment schedule must have exactly one payment.\",\"confirmed\":false}"
+   "detail": "{\"ready\":false,\"errors\":[\"Number of payments must be a whole number greater than zero\",\"A single-payment schedule must have exactly one payment\"],\"status\":\"This offer cannot be scored until the inputs are fixed: Number of payments must be a whole number greater than zero; A single-payment schedule must have exactly one payment.\",\"confirmed\":false,\"disabled\":true,\"block\":\"The result stays provisional until these are resolved: Number of payments must be a whole number greater than zero; A single-payment schedule must have exactly one payment.\"}"
+  },
+  {
+   "name": "confirm stays disabled while the payment count is invalid",
+   "ok": true,
+   "detail": "{\"ready\":false,\"errors\":[\"Number of payments must be a whole number greater than zero\",\"A single-payment schedule must have exactly one payment\"],\"status\":\"This offer cannot be scored until the inputs are fixed: Number of payments must be a whole number greater than zero; A single-payment schedule must have exactly one payment.\",\"confirmed\":false,\"disabled\":true,\"block\":\"The result stays provisional until these are resolved: Number of payments must be a whole number greater than zero; A single-payment schedule must have exactly one payment.\"}"
+  },
+  {
+   "name": "confirm button and blockers refresh after the invalid count is corrected",
+   "ok": true,
+   "detail": "{\"disabled\":false,\"block\":\"The result stays provisional until you confirm the amount advanced, the payments and the dates, after any open number questions or conflicts have been answered.\",\"blockers\":[],\"ready\":true}"
   },
   {
    "name": "no console errors",
@@ -178,9 +193,9 @@
   "https://alenza.dev/apr-xray/src/ui/embedder.js",
   "https://alenza.dev/apr-xray/vendor/ort.wasm.min.mjs",
   "https://alenza.dev/apr-xray/src/reader/tokenizer.js",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4=",
   "https://alenza.dev/apr-xray/models/Xenova/all-MiniLM-L6-v2/tokenizer.json",
   "https://alenza.dev/apr-xray/models/Xenova/all-MiniLM-L6-v2/onnx/model_quantized.onnx",
-  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4=",
   "https://alenza.dev/apr-xray/vendor/ort-wasm-simd-threaded.mjs",
   "https://alenza.dev/apr-xray/vendor/ort-wasm-simd-threaded.wasm",
   "https://alenza.dev/apr-xray/index.html",
