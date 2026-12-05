@@ -1,6 +1,6 @@
 # Reader evaluation
 
-Commit 9eccca0, run 2026-12-04. Test set: 36 held-out offers, 166 numbers, 24 charges. Regenerate with `node eval/run_eval.mjs`.
+Commit f629012, run 2026-12-04. Test set: 36 held-out offers, 166 numbers, 24 charges. Regenerate with `node eval/run_eval.mjs`.
 
 The test offers were written separately from the training templates, in other layouts and channels (texts, emails, disclosure boxes, ads). They were written by the same author as the templates, so this is a first check, not the independent 150-offer test the project still needs.
 
