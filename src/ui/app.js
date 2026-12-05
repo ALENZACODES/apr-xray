@@ -238,10 +238,12 @@ $('#printBtn').addEventListener('click', () => { renderResults(); window.print()
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register(new URL('../../sw.js', import.meta.url), { scope: new URL('../../', import.meta.url).pathname }).then(async (reg) => {
     const ask = () => (navigator.serviceWorker.controller || reg.active)?.postMessage('status');
+    const fillMissing = () => (navigator.serviceWorker.controller || reg.active)?.postMessage('fill');
+    let stalls = 0;
     navigator.serviceWorker.addEventListener('message', (e) => {
       if (e.data?.type !== 'status') return;
       const b = $('#badge-offline');
-      if (e.data.cached >= e.data.total) { b.textContent = 'Offline ready'; b.classList.add('ok'); } else setTimeout(ask, 1500);
+      if (e.data.cached >= e.data.total) { b.textContent = 'Offline ready'; b.classList.add('ok'); } else { stalls++; setTimeout(() => (stalls % 8 === 0 ? fillMissing() : ask()), 1500); }
     });
     await navigator.serviceWorker.ready;
     ask();
