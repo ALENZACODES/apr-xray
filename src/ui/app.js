@@ -235,18 +235,40 @@ $('#toggleB').addEventListener('click', (e) => { const col = $('#colB'); col.hid
 $('#maskNames').addEventListener('change', renderResults);
 $('#printBtn').addEventListener('click', () => { renderResults(); window.print(); });
 
+// The page downloads every file into the cache, one at a time with retries, so a failed download
+// leaves a gap that the next pass fills instead of breaking the install.
+async function fillCache(version, files) {
+  const base = new URL('../../', import.meta.url);
+  const cache = await caches.open(version);
+  for (const f of files) {
+    const url = new URL(f, base).href;
+    if (await cache.match(url, { ignoreSearch: true })) continue;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const r = await fetch(url, { cache: 'reload' });
+        if (r.ok) { await cache.put(url, r); break; }
+      } catch (e) { /* try again */ }
+    }
+  }
+}
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register(new URL('../../sw.js', import.meta.url), { scope: new URL('../../', import.meta.url).pathname }).then(async (reg) => {
-    const ask = () => (navigator.serviceWorker.controller || reg.active)?.postMessage('status');
-    const fillMissing = () => (navigator.serviceWorker.controller || reg.active)?.postMessage('fill');
-    let stalls = 0;
-    navigator.serviceWorker.addEventListener('message', (e) => {
+    const worker = () => navigator.serviceWorker.controller || reg.active;
+    const ask = () => worker()?.postMessage('status');
+    let filling = false;
+    navigator.serviceWorker.addEventListener('message', async (e) => {
+      if (e.data?.type === 'info' && !filling) {
+        filling = true;
+        await fillCache(e.data.version, e.data.files);
+        filling = false;
+        ask();
+      }
       if (e.data?.type !== 'status') return;
       const b = $('#badge-offline');
-      if (e.data.cached >= e.data.total) { b.textContent = 'Offline ready'; b.classList.add('ok'); } else { stalls++; setTimeout(() => (stalls % 8 === 0 ? fillMissing() : ask()), 1500); }
+      if (e.data.cached >= e.data.total) { b.textContent = 'Offline ready'; b.classList.add('ok'); } else setTimeout(() => worker()?.postMessage('info'), 3000);
     });
     await navigator.serviceWorker.ready;
-    ask();
+    worker()?.postMessage('info');
   }).catch(() => { $('#badge-offline').textContent = 'Offline: not available'; });
 }
 loadModel();

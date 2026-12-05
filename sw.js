@@ -1,5 +1,5 @@
-// Precaches every file so the app works offline after the first visit.
-const VERSION = 'apr-xray-v7';
+// Serves the app from its cache so it works offline after the first visit. The page fills the cache.
+const VERSION = 'apr-xray-v8';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest', 'assets/icon.svg',
   'src/ui/app.js', 'src/ui/embedder.js', 'src/ui/extract.js', 'src/ui/mask.js', 'src/ui/report.js', 'src/ui/compute.js',
@@ -10,22 +10,8 @@ const FILES = [
   'models/Xenova/all-MiniLM-L6-v2/tokenizer.json', 'models/Xenova/all-MiniLM-L6-v2/onnx/model_quantized.onnx',
   'vendor/ort.wasm.min.mjs', 'vendor/ort-wasm-simd-threaded.mjs', 'vendor/ort-wasm-simd-threaded.wasm',
 ];
-// Fetch each file on its own with retries, so one failed download never throws away the whole install.
-async function fill() {
-  const c = await caches.open(VERSION);
-  for (const f of FILES) {
-    if (await c.match(f, { ignoreSearch: true })) continue;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        const r = await fetch(f, { cache: 'reload' });
-        if (r.ok) { await c.put(f, r); break; }
-      } catch (e) { /* try again */ }
-    }
-  }
-}
-self.addEventListener('install', (e) => {
-  e.waitUntil(fill().then(() => self.skipWaiting()));
-});
+// The page fills the cache (see fillCache in src/ui/app.js); the worker only serves it and reports on it.
+self.addEventListener('install', (e) => { e.waitUntil(self.skipWaiting()); });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
@@ -35,8 +21,8 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((hit) => hit || fetch(e.request)));
 });
 self.addEventListener('message', async (e) => {
-  if (e.data === 'fill') { await fill(); }
-  if (e.data === 'status' || e.data === 'fill') {
+  if (e.data === 'info') e.source.postMessage({ type: 'info', version: VERSION, files: FILES });
+  if (e.data === 'status') {
     const c = await caches.open(VERSION);
     const keys = await c.keys();
     e.source.postMessage({ type: 'status', cached: keys.length, total: FILES.length });
