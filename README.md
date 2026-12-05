@@ -9,7 +9,7 @@
 
 ## Why
 
-Since January 1, 2025 the Criminal Code sets the criminal rate at an APR above 35% on the credit advanced ([s.347](https://laws-lois.justice.gc.ca/eng/acts/c-46/section-347.html), in force date in the [SOR/2024-114 analysis](https://gazette.gc.ca/rp-pr/p2/2024/2024-06-19/html/sor-dors114-eng.html)). Exempt payday loans have a separate limit: total cost of borrowing no more than 14% of the amount advanced, which is $14 per $100 ([SOR/2024-114, s.3](https://gazette.gc.ca/rp-pr/p2/2024/2024-06-19/html/sor-dors114-eng.html)). The same government analysis estimates over 600,000 payday borrowers in Canada in 2021.
+Since January 1, 2025 the Criminal Code sets the criminal rate at an APR above 35% on the credit advanced ([s.347](https://laws-lois.justice.gc.ca/eng/acts/c-46/section-347.html), in force date in the [SOR/2024-114 analysis](https://gazette.gc.ca/rp-pr/p2/2024/2024-06-19/html/sor-dors114-eng.html)). Exempt payday loans have a separate limit: total cost of borrowing no more than 14% of the amount advanced, which is $14 per $100 ([SOR/2024-114, s.3](https://gazette.gc.ca/rp-pr/p2/2024/2024-06-19/html/sor-dors114-eng.html)). The same government analysis estimates over 600,000 payday borrowers in Canada in 2021. In the Financial Consumer Agency of Canada's [2022-23 survey of payday loan users](https://www.canada.ca/en/financial-consumer-agency/programs/research/understanding-payday-loan.html) (770 users, not a nationally representative sample), only 25% recognized payday loans as more expensive than other credit options.
 
 The trouble is that an offer rarely states the APR the law uses. Fees come off the advance, add-ons ride on every payment, and the payment schedule decides how time is counted. The statutory APR and the dollars you pay are different questions, and most tools blur them.
 
@@ -42,10 +42,10 @@ The head fills 78% of numbers by itself and is right on 86.9% of those, below th
 
 ## Engine evidence
 
-- `tests/golden_vectors.json` holds 30 golden vectors: level, balloon, irregular dated, leap-year, zero-interest, negative-rate, two-rate, exactly-35% and one-cent-over cases.
-- `tools/apr_reference.py` is a separate Python standard-library solver (Newton iteration, plus an annuity bisection check on 13 vectors). It reproduces all 30.
-- The JavaScript engine reproduces all 30 to within 0.0001 percentage points, alongside unit and seeded property tests.
-- A result within a billionth of a percentage point of 35% reads "at the limit, not above it". When more than one rate fits, only non-negative rates are reported and there is no single verdict.
+- `tests/golden_vectors.json` holds 31 golden vectors: level, balloon, irregular dated, leap-year, zero-interest, negative-rate, two-rate, exactly-35% and one-cent-over cases.
+- `tools/apr_reference.py` is a separate Python standard-library solver (Newton iteration, plus an annuity bisection check on 13 vectors). It reproduces all 31.
+- The JavaScript engine reproduces all 31 to within 0.0001 percentage points, alongside unit and seeded property tests.
+- A result within a billionth of a percentage point of 35% reads "within numerical tolerance of 35%; indeterminate". The unrounded payment that prices exactly 35% (G27) reads that way, and the same payment cut to six decimals (G31) reads above. When more than one rate fits, only non-negative rates are reported and there is no single verdict.
 - GitHub Actions runs both on every push (`.github/workflows/engine-evidence.yml`).
 
 ## Privacy, offline and access

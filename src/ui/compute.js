@@ -12,7 +12,7 @@ export const money = (v) => (v == null ? '?' : v.toLocaleString('en-CA', { style
 export const GRID_TEXT = {
   above_all: 'Above 35% under every assumption tested',
   below_all: 'Not above 35% under any assumption tested',
-  at_limit: 'At the limit, not above it',
+  at_limit: 'Within numerical tolerance of 35%; indeterminate',
   depends: 'Depends on the assumptions',
   multiple: 'No single verdict: more than one rate fits these cash flows',
   insufficient: 'Insufficient information',

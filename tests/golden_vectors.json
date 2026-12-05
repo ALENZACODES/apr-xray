@@ -557,6 +557,23 @@
     -3.8884
    ],
    "expected_verdict": "below"
+  },
+  {
+   "id": "G31",
+   "description": "Same payment truncated to six decimals ($135.708124): a hair over 35%, so it reads above",
+   "received": 3000,
+   "payments": [
+    {
+     "count": 36,
+     "amount": 135.708124
+    }
+   ],
+   "frequency": "monthly",
+   "convention": "equal",
+   "expected_apr_pct": [
+    35.0
+   ],
+   "expected_verdict": "above"
   }
  ]
 }

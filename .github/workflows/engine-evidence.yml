@@ -11,7 +11,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Independent Python reference reproduces the 30 golden vectors
+      - name: Independent Python reference reproduces the 31 golden vectors
         run: python3 tools/apr_reference.py
       - name: Unit, property and golden tests (JavaScript engine, reader, legal tables, UI logic)
         run: node --test tests/*.test.js
