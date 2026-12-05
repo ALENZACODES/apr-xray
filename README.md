@@ -89,10 +89,6 @@ On outside text the model did worse than the rules. It handles rates and payment
 - The browser test logs every request in its session and fails if any leaves the site origin (`tests/e2e/last-run.json`). That shows it for the tested workflow, not for every possible use.
 - On the tested page, axe-core reports no WCAG 2.1 A or AA violations. Every control has a label, a skip link comes first, and colours are navy #011F5B and red #990000 on white. The browser check finds no sideways scrolling at 390 px width. Automated checks do not establish full keyboard or screen-reader usability, and no outside user testing has been done yet.
 
-## Built with Kiro specs
-
-The plan lives in `.kiro/`: steering files (product, tech, structure) and one spec, `.kiro/specs/apr-xray/`, with EARS requirements, a design with correctness properties, and a task list with a status table. Kiro wrote the spec from the steering files and implemented the engine tasks (dates, solver, grid, golden and property tests) against the golden vectors. `KIRO-LOG.md` records each run.
-
 ## Run it
 
 ```
