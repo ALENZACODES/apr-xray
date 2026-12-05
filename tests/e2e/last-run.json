@@ -1,6 +1,6 @@
 {
  "base": "https://alenza.dev/apr-xray/",
- "date": "2026-12-05T02:23:24.552Z",
+ "date": "2026-12-05T02:44:20.969Z",
  "results": [
   {
    "name": "page loads",
@@ -20,7 +20,7 @@
   {
    "name": "model loads from the site itself",
    "ok": true,
-   "detail": "1157 ms to ready"
+   "detail": "1193 ms to ready"
   },
   {
    "name": "browser embedding matches the training embedding",
@@ -144,6 +144,7 @@
   "https://alenza.dev/apr-xray/src/reader/tokenizer.js",
   "https://alenza.dev/apr-xray/models/Xenova/all-MiniLM-L6-v2/tokenizer.json",
   "https://alenza.dev/apr-xray/models/Xenova/all-MiniLM-L6-v2/onnx/model_quantized.onnx",
+  "https://alenza.dev/apr-xray/index.html",
   "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4=",
   "https://alenza.dev/apr-xray/vendor/ort-wasm-simd-threaded.mjs",
   "https://alenza.dev/apr-xray/vendor/ort-wasm-simd-threaded.wasm",

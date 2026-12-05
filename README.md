@@ -52,7 +52,7 @@ The head fills 78% of numbers by itself and is right on 86.9% of those, below th
 
 - A service worker caches every file, so after one visit the app, model included, works with the network off. The browser test reloads offline and reruns Offer A.
 - The browser test logs every request and fails if any leaves the site origin (`tests/e2e/last-run.json`).
-- axe-core reports no WCAG 2.1 A or AA violations. Every control has a label, a skip link comes first, and colours are Penn Blue #011F5B and Penn Red #990000 on white. It works at 390 px width without sideways scrolling.
+- axe-core reports no WCAG 2.1 A or AA violations. Every control has a label, a skip link comes first, and colours are navy #011F5B and red #990000 on white. It works at 390 px width without sideways scrolling.
 
 ## Built with Kiro specs
 

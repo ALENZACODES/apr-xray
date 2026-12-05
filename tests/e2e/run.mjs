@@ -12,9 +12,12 @@ const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail
 
 const b = await launch(9467);
 const requests = [];
+const reqUrl = new Map();
+const failedReqs = [];
 const consoleErrors = [];
 b.on((m) => {
-  if (m.method === 'Network.requestWillBeSent') requests.push(m.params.request.url);
+  if (m.method === 'Network.requestWillBeSent') { requests.push(m.params.request.url); reqUrl.set(m.params.requestId, m.params.request.url); }
+  if (m.method === 'Network.loadingFailed') failedReqs.push(`${m.params.errorText} ${reqUrl.get(m.params.requestId)}`);
   if (m.method === 'Runtime.exceptionThrown') consoleErrors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
   if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') consoleErrors.push(m.params.entry.text);
 });
@@ -164,7 +167,7 @@ try {
   await b.evaluate(`document.querySelector('#results').scrollIntoView(), true`);
   await shot('5-payday');
 
-  check('no console errors', consoleErrors.length === 0, consoleErrors.slice(0, 3).join(' | '));
+  check('no console errors', consoleErrors.length === 0, consoleErrors.slice(0, 3).join(' | ') + (consoleErrors.length ? ` [failed requests: ${failedReqs.slice(0, 4).join(', ')}]` : ''));
 } catch (e) {
   check('run finished', false, e.message);
   console.log('console errors:', consoleErrors.slice(0, 5).join(' | '));
