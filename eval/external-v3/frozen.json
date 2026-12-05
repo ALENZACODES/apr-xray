@@ -1,0 +1,21 @@
+{
+ "frozen": "2026-12-05T19:39:08.811Z",
+ "files": {
+  "models/heads.json": "77212bfb7807f29caf6d3b78b74b15728804ca059d543413e21dec529854bacc",
+  "models/Xenova/all-MiniLM-L6-v2/onnx/model_quantized.onnx": "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1",
+  "models/Xenova/all-MiniLM-L6-v2/tokenizer.json": "da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0",
+  "src/reader/find.js": "bfa0d48e327a98d68585a2007d128a2a2673fae70b7d1cb861c97c36f9dffda2",
+  "src/reader/model.js": "f30f87cb28d1d389ed1a1249ae53bef98c285bd0d65467a4b803330187970980",
+  "src/reader/rules.js": "f8cca134c9729061cf9fc9a28d3bf5b9acfd75ddb34a1cf32ce45c0c203acc21",
+  "src/reader/roles.js": "63f74a25736a9753a7a742acd5c933193493ffb46bbb95c42eb9249dddd449f5",
+  "src/reader/hybrid.js": "7d7b469ece5d53d37649e4a3c0e2d2ee181902675f64cb25060f40035c16bfba",
+  "src/ui/extract.js": "4d1d860a77c995ba62c6a92752ba758c29de75378c9d1b9c56b9c42c5054ca95",
+  "src/ui/compute.js": "a415ce9736be720094997c02800c020a9039e57a85b76d148703e9a8eb806d31",
+  "eval/run_hybrid.mjs": "4ee7333f9576de14b667900d9ac0abbde336eaf3bea7f4aab027dab2810c5fd7",
+  "src/legal/charges.js": "e8f727daeaedfec231eeceaacb67ffff3314a5679b197dc3a2daec396a6562f6",
+  "src/legal/path.js": "285c8a3c390756f745b844f4c034af63d3da8afe0381ca9db972a832c034487e",
+  "src/engine/apr.js": "d1abd7be03dc9ab5436b45549e6c0feb4ef48b5853148f87251cea86801ce023",
+  "src/engine/grid.js": "a7b2077231009f230fbbbc0b0f52c837650720b43d0fc2067d8c4431d91d2192",
+  "src/engine/dates.js": "2174190dafc28c066a3f25c8953388c49732105e61375e6e56b9ca0a2ba5d03e"
+ }
+}
