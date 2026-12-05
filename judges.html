@@ -27,7 +27,7 @@
   </section>
   <section class="card">
     <h2>2. Watch the demo</h2>
-    <p>The demo video is linked on the Devpost page for this project.</p>
+    <p>The demo video will be linked on the Devpost page when the project is submitted. It opens on Sample B: ignoring the $99 fee gives 34.58%, counting it gives 37.28%, across the 35% line.</p>
   </section>
   <section class="card">
     <h2>3. Check the calculations</h2>
@@ -42,7 +42,8 @@
     <ul>
       <li><a href="https://github.com/ALENZACODES/apr-xray/blob/main/eval/RESULTS.md">Development test</a>: 36 offers I wrote. Model 78.9% of numbers right, keyword rules 63.3%.</li>
       <li><a href="https://github.com/ALENZACODES/apr-xray/blob/main/eval/independent/RESULTS.md">Outside-text pilot</a>: 24 examples copied from 16 public lender and government pages, labelled by me before the frozen model was run. Model 54.0%, keyword rules 62.1%. Every error is listed. The <a href="https://github.com/ALENZACODES/apr-xray/blob/main/eval/independent/PROTOCOL.md">protocol</a> records the model hashes.</li>
-      <li>Because of these results, the model only labels numbers the code found, and the result stays provisional until you confirm the figures.</li>
+      <li><a href="https://github.com/ALENZACODES/apr-xray/blob/main/eval/external-v2/RESULTS.md">Fresh holdout for the hybrid reader</a>: 32 offers from 12 new publishers, collected after the hybrid was frozen and labelled before it was run. Numbers labelled right: hybrid 80.2%, keyword rules 53.8%, original model 46.2%. Offers with a wrong fill: hybrid 14 of 32, rules 26, model 26. Every error is listed, and the <a href="https://github.com/ALENZACODES/apr-xray/blob/main/eval/external-v2/PROTOCOL.md">protocol</a> and <a href="https://github.com/ALENZACODES/apr-xray/blob/main/eval/external-v2/frozen.json">hashes</a> are published.</li>
+      <li>The hybrid only fills a loan term when structured wording settles it or the model and the keyword rules agree. When they disagree, the app asks and shows both readings. The result stays provisional until you confirm the figures.</li>
     </ul>
   </section>
   <section class="card">
@@ -53,7 +54,7 @@
     <h2>6. Known limits</h2>
     <ul>
       <li>An estimate and general information, not legal or financial advice. The legal tables have not been reviewed by a lawyer or an actuary.</li>
-      <li>No outside user testing has been done yet. The outside-text pilot is 24 offers, not the 150 the project still needs.</li>
+      <li>No outside user testing has been done yet. The outside-text sets are 24 and 32 offers, labelled by me, mostly payday wording, not the 150 the project still needs. The hybrid still has a wrong fill in 14 of the 32 holdout offers, which is why every result must be confirmed.</li>
       <li>English only. Up to four unclassified add-ons. The masker is pattern-based and can miss a name.</li>
     </ul>
   </section>

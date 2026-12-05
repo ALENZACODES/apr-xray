@@ -17,12 +17,14 @@ The trouble is that an offer may not state the APR the law uses. Fees come off t
 ## What it does
 
 1. **Find.** Code lists amounts, percentages and counts it recognizes in the pasted text, with their character positions. Some formats and written-number wordings are missed.
-2. **Label (AI).** A small sentence-embedding model running in the tab reads the words around each masked number and labels it: amount advanced, payment, number of payments, up-front fee, add-on, stated rate, term, or none of these. Confident labels fill the form. The rest become questions.
+2. **Label (hybrid: rules, AI, agreement).** Three readers look at every number. Structured rules catch explicit loan wording first ("36 monthly payments of $135", "total cost of borrowing is $70", "$14 per $100 borrowed", "12-month term", "processing fee: 1.99%"). For everything else, a small sentence-embedding model running in the tab and the keyword rules each suggest a label: amount advanced, payment, number of payments, up-front fee, add-on, stated rate, term, or none of these. When the two agree, the field is filled. When they disagree on a number that changes the money, the app asks you and shows both readings. It never keeps whichever reader is more confident (`src/reader/hybrid.js`).
 3. **Sort charges (AI, then code).** The same model sorts each fee or add-on into the s.347 categories. A fixed table then decides where each category goes.
 4. **Calculate (code).** The effective annual rate i solves the equation of value on dated cash flows, and APR = 12 × ((1 + i)^(1/12) − 1). The estimate is repeated over a grid: three time conventions (equal periods, days ÷ 365, actual/actual), every funding date in the next 365 days, and up to four unclassified add-ons in and out (up-front and per payment). With more than four, the result is insufficient information. The result stays provisional until you confirm the amount advanced, the payments and the dates, and only after any open number questions or conflicts have been answered. The verdict comes from that range.
 5. **Which test applies (code).** A draft decision table picks the 35% APR test, the payday cost test, "out of scope" (commercial, pawn, mortgage, card, line of credit, tax refund discounting under s.347(8)), or "insufficient information" with the missing facts named.
-6. **Fix what was missed.** If the reader missed a fee or add-on, you can add it, or remove one it got wrong. Either change sends the result back to provisional until you confirm again.
-7. **Compare and report.** Two offers side by side on cash in hand, total repaid, all-in cost and APR. A printable audit report ties each value, charge category and assumption to its source, and states the funding assumptions, how each charge was treated and whether the figures were confirmed. Its length depends on the offer and the print settings. The offer text is left out of the report unless you choose to include it, and when you do, names and account numbers the masker recognizes are hidden by default. The masker is pattern-based and can miss a name.
+6. **Check the money semantics (code).** A fee stated as a percentage is never turned into dollars on its own (1.99% is not $1.99): the app asks what it is charged on before it can be confirmed. Totals the offer states (total repayment, total cost of borrowing) are kept as cross-checks, and the app flags it when the payments do not add up to them. Loan shapes the fixed-payment model does not cover (balloon, interest-only, variable rate, revolving, deferred payments) make the app abstain until you say the loan is a plain one.
+7. **Guided review.** Four plain questions come first: how much you borrow, how often you pay, what extra charges there are, and whether an add-on is required. Each uncertain number says why it is uncertain and what each reader said, with one-click answers.
+8. **Fix what was missed.** If the reader missed a fee or add-on, you can add it, or remove one it got wrong. Either change sends the result back to provisional until you confirm again.
+9. **Compare and report.** Two offers side by side on cash in hand, total repaid, all-in cost and APR. A printable audit report ties each value, charge category and assumption to its source, and states the funding assumptions, how each charge was treated and whether the figures were confirmed. Its length depends on the offer and the print settings. The offer text is left out of the report unless you choose to include it, and when you do, names and account numbers the masker recognizes are hidden by default. The masker is pattern-based and can miss a name.
 
 The two samples in the app are fictional. Offer A, "$3,000 today. 78 biweekly payments of $72. Loan Protection Plan, $4 per payment", gives 47.58% with the plan left out and 52.42% with it in (days ÷ 365, funded December 15, 2026), above 35% across the whole grid (47.44% to 52.51%). Offer B delivers $2,901 after its $99 fee and costs $1,959 to borrow, $657 less than A without the plan. Its estimate is 37.26% (37.15% to 37.39% across the grid). Under equal periods it is 37.28% with the fee netted, and 34.58% if the fee were ignored, which would wrongly put it under the line.
 
@@ -41,6 +43,23 @@ The two samples in the app are fictional. Offer A, "$3,000 today. 78 biweekly pa
 | Charge category right (24 charges) | 95.8% | 100% |
 
 The 78.9% and 63.3% figures are as documented in that results file, not independently reproduced here. After abstention, 11 of 36 offers (30.6%) still had at least one wrong fill. The head fills 78% of numbers by itself and is right on 86.9% of those, below the 95% it reached on validation, so the threshold is not as safe on new wording as I would like. Honest limits: the test offers were written by the same author as the training templates, so this is a first check. English only.
+
+### Hybrid reader and a fresh holdout (December 5, 2026)
+
+The pilot below showed the model alone was not good enough, so I built the hybrid reader, tuned its structured rules on the pilot's errors (the pilot is now the development set), froze it with file hashes, and only then collected a fresh holdout: 32 offers from 12 publishers that are not in the pilot (8 lenders, 4 government bodies), labelled and committed before the frozen hybrid was run ([protocol](eval/external-v2/PROTOCOL.md), [results with every error](eval/external-v2/RESULTS.md), [hashes](eval/external-v2/frozen.json)).
+
+| Fresh holdout, 32 offers, 197 numbers | Keyword rules | Original model | Hybrid |
+|---|---|---|---|
+| Labels right, every number | 53.8% | 46.2% | 80.2% |
+| Filled without asking | 98.0% | 58.4% | 88.3% |
+| Right when filled | 54.9% | 56.5% | 86.2% |
+| Offers with at least one wrong fill | 26 of 32 | 26 of 32 | 14 of 32 |
+| Questions per offer | 0.13 | 2.56 | 0.72 |
+| Wrong 35% verdicts, of verdicts given | 0 of 0 | 1 of 4 | 0 of 4 |
+
+At matched abstention (rules and model fill only their 174 most confident numbers, the same count the hybrid fills) the rules are right on 59.8% of filled numbers with wrong fills in 26 offers, and the model 49.4% with 29. With one offer per wording template (17 groups), the hybrid gets 77.0% of numbers right against 60.9% for the rules and 55.2% for the model. On the development set the hybrid reaches 92.5% (98.6% right when filled, 2 of 24 offers with a wrong fill), but that set shaped its rules, so the holdout is the number to trust.
+
+The hybrid is a clear step up and still misses the targets I set (95% right when filled, under 20% of offers with a wrong fill). Its holdout errors are specific: a payday "fee is $42" that is really the whole cost of borrowing, NSF and deferral fees that only apply if a payment fails, a "Total Repayment $1,115.04" table cell read as a payment, and legal caps ("14% of the principal") read as rates. These are left unfixed in the frozen reader so the holdout stays honest; they are the next round of work. The labels are mine and most of the holdout is payday wording.
 
 ### Outside-text pilot (December 5, 2026)
 
@@ -61,7 +80,7 @@ On outside text the model did worse than the rules. It handles rates and payment
 - The JavaScript engine reproduces all 31 to within 0.0001 percentage points, alongside unit and seeded property tests.
 - A result within a billionth of a percentage point of 35% reads "within numerical tolerance of 35%; indeterminate". The unrounded payment that prices exactly 35% (G27) reads that way, and the same payment cut to six decimals (G31) reads above. When more than one rate fits, only non-negative rates are reported and there is no single verdict.
 - Before the engine existed I wrote 30 golden vectors; G31 (the exactly-35% payment cut to six decimals) was added later.
-- `tests/report.test.js` and `tests/ui-logic.test.js` check that cash, repayment and cost always come from the same add-on scenario, that a typed-in charge is priced like a found one, that a charge with no amount blocks the result, and that the 35% payment line says whether it is the base instalment or the payment counted for the APR. 119 tests in all.
+- `tests/report.test.js` and `tests/ui-logic.test.js` check that cash, repayment and cost always come from the same add-on scenario, that a typed-in charge is priced like a found one, that a charge with no amount blocks the result, and that the 35% payment line says whether it is the base instalment or the payment counted for the APR. `tests/hybrid.test.js` covers the structured wording, the disagreement rule, percentage fees, stated-total checks and loan-shape abstention. 134 tests in all.
 - GitHub Actions runs both on every push (`.github/workflows/engine-evidence.yml`).
 
 ## Privacy, offline and access
@@ -83,7 +102,7 @@ python3 tools/apr_reference.py     # independent reference
 node tests/e2e/run.mjs http://localhost:8000/   # headless Chrome checks (needs google-chrome and npm i axe-core)
 ```
 
-Retraining and evaluation need nothing beyond Node: `node tools/make_train.mjs && node tools/train_head.mjs && node eval/run_eval.mjs`. The outside-text pilot: `node eval/run_independent.mjs` (it refuses to run if the model files changed).
+Retraining and evaluation need nothing beyond Node: `node tools/make_train.mjs && node tools/train_head.mjs && node eval/run_eval.mjs`. The outside-text pilot: `node eval/run_independent.mjs` (it refuses to run if the model files changed). The hybrid on the development set: `node eval/run_hybrid.mjs dev`; on the fresh holdout: `node eval/run_hybrid.mjs holdout` (it refuses to run if any frozen reader file changed).
 
 ## What it is not
 

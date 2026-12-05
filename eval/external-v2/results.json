@@ -1,0 +1,871 @@
+{
+ "mode": "holdout",
+ "date": "2026-12-05",
+ "frozen": {
+  "frozen": "2026-12-05T18:43:05.359Z",
+  "files": {
+   "models/heads.json": "77212bfb7807f29caf6d3b78b74b15728804ca059d543413e21dec529854bacc",
+   "models/Xenova/all-MiniLM-L6-v2/onnx/model_quantized.onnx": "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1",
+   "models/Xenova/all-MiniLM-L6-v2/tokenizer.json": "da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0",
+   "src/reader/find.js": "bfa0d48e327a98d68585a2007d128a2a2673fae70b7d1cb861c97c36f9dffda2",
+   "src/reader/model.js": "f30f87cb28d1d389ed1a1249ae53bef98c285bd0d65467a4b803330187970980",
+   "src/reader/rules.js": "f8cca134c9729061cf9fc9a28d3bf5b9acfd75ddb34a1cf32ce45c0c203acc21",
+   "src/reader/roles.js": "63f74a25736a9753a7a742acd5c933193493ffb46bbb95c42eb9249dddd449f5",
+   "src/reader/hybrid.js": "1322d81681133a0de8f12adb943e937503c00ecbf393c93314ada6353fc8ae62",
+   "src/ui/extract.js": "afed81cd879a83e2f4995d8696d58a4bb0b373cbfdf76c17c2bca77204171af9",
+   "src/ui/compute.js": "73e0fc27dfdc7dd65ddcc8d2bbb69361bfdd05fc56120c206ec00c18b8894680",
+   "eval/run_hybrid.mjs": "9bfeb5b82d783eeb1ad545a8e2a7d6aa511771b6944f035b0f2dda32393ac79d"
+  }
+ },
+ "set": {
+  "offers": 32,
+  "publishers": 12,
+  "templateGroups": 17,
+  "numbersFound": 197,
+  "tagged": 110,
+  "taggedMissedByFinder": []
+ },
+ "shipped": {
+  "rules": {
+   "offers": 32,
+   "numbers": 197,
+   "accuracy": 0.5380710659898477,
+   "coverage": 0.9796954314720813,
+   "acceptedAccuracy": 0.5492227979274611,
+   "offersWrongFill": 26,
+   "offersAskedNoWrong": 0,
+   "offersRightNoQuestions": 6,
+   "questionsPerOffer": 0.125,
+   "verdicts": {
+    "truthVerdicts": 17,
+    "givenOnThose": 0,
+    "wrong": 0
+   }
+  },
+  "model": {
+   "offers": 32,
+   "numbers": 197,
+   "accuracy": 0.4619289340101523,
+   "coverage": 0.583756345177665,
+   "acceptedAccuracy": 0.5652173913043478,
+   "offersWrongFill": 26,
+   "offersAskedNoWrong": 5,
+   "offersRightNoQuestions": 1,
+   "questionsPerOffer": 2.5625,
+   "verdicts": {
+    "truthVerdicts": 17,
+    "givenOnThose": 4,
+    "wrong": 1
+   }
+  },
+  "hybrid": {
+   "offers": 32,
+   "numbers": 197,
+   "accuracy": 0.8020304568527918,
+   "coverage": 0.883248730964467,
+   "acceptedAccuracy": 0.8620689655172413,
+   "offersWrongFill": 14,
+   "offersAskedNoWrong": 10,
+   "offersRightNoQuestions": 8,
+   "questionsPerOffer": 0.71875,
+   "verdicts": {
+    "truthVerdicts": 17,
+    "givenOnThose": 4,
+    "wrong": 0
+   }
+  }
+ },
+ "onePerTemplate": {
+  "rules": {
+   "offers": 17,
+   "numbers": 87,
+   "accuracy": 0.6091954022988506,
+   "coverage": 1,
+   "acceptedAccuracy": 0.6091954022988506,
+   "offersWrongFill": 13,
+   "offersAskedNoWrong": 0,
+   "offersRightNoQuestions": 4,
+   "questionsPerOffer": 0,
+   "verdicts": {
+    "truthVerdicts": 5,
+    "givenOnThose": 0,
+    "wrong": 0
+   }
+  },
+  "model": {
+   "offers": 17,
+   "numbers": 87,
+   "accuracy": 0.5517241379310345,
+   "coverage": 0.6206896551724138,
+   "acceptedAccuracy": 0.6666666666666666,
+   "offersWrongFill": 11,
+   "offersAskedNoWrong": 5,
+   "offersRightNoQuestions": 1,
+   "questionsPerOffer": 1.9411764705882353,
+   "verdicts": {
+    "truthVerdicts": 5,
+    "givenOnThose": 2,
+    "wrong": 1
+   }
+  },
+  "hybrid": {
+   "offers": 17,
+   "numbers": 87,
+   "accuracy": 0.7701149425287356,
+   "coverage": 0.8850574712643678,
+   "acceptedAccuracy": 0.8181818181818182,
+   "offersWrongFill": 8,
+   "offersAskedNoWrong": 4,
+   "offersRightNoQuestions": 5,
+   "questionsPerOffer": 0.5882352941176471,
+   "verdicts": {
+    "truthVerdicts": 5,
+    "givenOnThose": 1,
+    "wrong": 0
+   }
+  }
+ },
+ "matched": {
+  "k": 174,
+  "rules": {
+   "offers": 32,
+   "numbers": 197,
+   "accuracy": 0.5380710659898477,
+   "coverage": 0.883248730964467,
+   "acceptedAccuracy": 0.5977011494252874,
+   "offersWrongFill": 26,
+   "offersAskedNoWrong": 0,
+   "offersRightNoQuestions": 6,
+   "questionsPerOffer": 0.71875,
+   "verdicts": {
+    "truthVerdicts": 17,
+    "givenOnThose": 0,
+    "wrong": 0
+   }
+  },
+  "model": {
+   "offers": 32,
+   "numbers": 197,
+   "accuracy": 0.4619289340101523,
+   "coverage": 0.883248730964467,
+   "acceptedAccuracy": 0.4942528735632184,
+   "offersWrongFill": 29,
+   "offersAskedNoWrong": 1,
+   "offersRightNoQuestions": 2,
+   "questionsPerOffer": 0.71875,
+   "verdicts": {
+    "truthVerdicts": 17,
+    "givenOnThose": 4,
+    "wrong": 1
+   }
+  },
+  "hybrid": {
+   "offers": 32,
+   "numbers": 197,
+   "accuracy": 0.8020304568527918,
+   "coverage": 0.883248730964467,
+   "acceptedAccuracy": 0.8620689655172413,
+   "offersWrongFill": 14,
+   "offersAskedNoWrong": 10,
+   "offersRightNoQuestions": 8,
+   "questionsPerOffer": 0.71875,
+   "verdicts": {
+    "truthVerdicts": 17,
+    "givenOnThose": 4,
+    "wrong": 0
+   }
+  }
+ },
+ "byPublisher": [
+  {
+   "publisher": "GoDay",
+   "rules": {
+    "offers": 11,
+    "numbers": 67,
+    "accuracy": 0.5074626865671642,
+    "offersWrongFill": 8
+   },
+   "model": {
+    "offers": 11,
+    "numbers": 67,
+    "accuracy": 0.40298507462686567,
+    "offersWrongFill": 10
+   },
+   "hybrid": {
+    "offers": 11,
+    "numbers": 67,
+    "accuracy": 0.8208955223880597,
+    "offersWrongFill": 5
+   }
+  },
+  {
+   "publisher": "Captain Cash",
+   "rules": {
+    "offers": 2,
+    "numbers": 13,
+    "accuracy": 0.6153846153846154,
+    "offersWrongFill": 2
+   },
+   "model": {
+    "offers": 2,
+    "numbers": 13,
+    "accuracy": 0.5384615384615384,
+    "offersWrongFill": 2
+   },
+   "hybrid": {
+    "offers": 2,
+    "numbers": 13,
+    "accuracy": 0.6923076923076923,
+    "offersWrongFill": 2
+   }
+  },
+  {
+   "publisher": "Credit2Go",
+   "rules": {
+    "offers": 3,
+    "numbers": 16,
+    "accuracy": 0.75,
+    "offersWrongFill": 2
+   },
+   "model": {
+    "offers": 3,
+    "numbers": 16,
+    "accuracy": 0.875,
+    "offersWrongFill": 1
+   },
+   "hybrid": {
+    "offers": 3,
+    "numbers": 16,
+    "accuracy": 0.9375,
+    "offersWrongFill": 1
+   }
+  },
+  {
+   "publisher": "EasyCap",
+   "rules": {
+    "offers": 1,
+    "numbers": 9,
+    "accuracy": 0.7777777777777778,
+    "offersWrongFill": 1
+   },
+   "model": {
+    "offers": 1,
+    "numbers": 9,
+    "accuracy": 0.6666666666666666,
+    "offersWrongFill": 1
+   },
+   "hybrid": {
+    "offers": 1,
+    "numbers": 9,
+    "accuracy": 0.8888888888888888,
+    "offersWrongFill": 1
+   }
+  },
+  {
+   "publisher": "Dolli",
+   "rules": {
+    "offers": 1,
+    "numbers": 9,
+    "accuracy": 0.7777777777777778,
+    "offersWrongFill": 1
+   },
+   "model": {
+    "offers": 1,
+    "numbers": 9,
+    "accuracy": 0.6666666666666666,
+    "offersWrongFill": 1
+   },
+   "hybrid": {
+    "offers": 1,
+    "numbers": 9,
+    "accuracy": 0.8888888888888888,
+    "offersWrongFill": 1
+   }
+  },
+  {
+   "publisher": "Unity Loans",
+   "rules": {
+    "offers": 1,
+    "numbers": 9,
+    "accuracy": 0.7777777777777778,
+    "offersWrongFill": 1
+   },
+   "model": {
+    "offers": 1,
+    "numbers": 9,
+    "accuracy": 0.5555555555555556,
+    "offersWrongFill": 1
+   },
+   "hybrid": {
+    "offers": 1,
+    "numbers": 9,
+    "accuracy": 0.8888888888888888,
+    "offersWrongFill": 1
+   }
+  },
+  {
+   "publisher": "Tide Water Financial",
+   "rules": {
+    "offers": 6,
+    "numbers": 44,
+    "accuracy": 0.4772727272727273,
+    "offersWrongFill": 5
+   },
+   "model": {
+    "offers": 6,
+    "numbers": 44,
+    "accuracy": 0.38636363636363635,
+    "offersWrongFill": 5
+   },
+   "hybrid": {
+    "offers": 6,
+    "numbers": 44,
+    "accuracy": 0.8181818181818182,
+    "offersWrongFill": 2
+   }
+  },
+  {
+   "publisher": "Cash Stop Loans",
+   "rules": {
+    "offers": 2,
+    "numbers": 13,
+    "accuracy": 0.46153846153846156,
+    "offersWrongFill": 2
+   },
+   "model": {
+    "offers": 2,
+    "numbers": 13,
+    "accuracy": 0.46153846153846156,
+    "offersWrongFill": 2
+   },
+   "hybrid": {
+    "offers": 2,
+    "numbers": 13,
+    "accuracy": 0.8461538461538461,
+    "offersWrongFill": 0
+   }
+  },
+  {
+   "publisher": "Government of Nova Scotia",
+   "rules": {
+    "offers": 2,
+    "numbers": 6,
+    "accuracy": 0.3333333333333333,
+    "offersWrongFill": 1
+   },
+   "model": {
+    "offers": 2,
+    "numbers": 6,
+    "accuracy": 0.3333333333333333,
+    "offersWrongFill": 1
+   },
+   "hybrid": {
+    "offers": 2,
+    "numbers": 6,
+    "accuracy": 0.6666666666666666,
+    "offersWrongFill": 0
+   }
+  },
+  {
+   "publisher": "Government of Manitoba",
+   "rules": {
+    "offers": 1,
+    "numbers": 4,
+    "accuracy": 0.25,
+    "offersWrongFill": 1
+   },
+   "model": {
+    "offers": 1,
+    "numbers": 4,
+    "accuracy": 0.25,
+    "offersWrongFill": 0
+   },
+   "hybrid": {
+    "offers": 1,
+    "numbers": 4,
+    "accuracy": 0.5,
+    "offersWrongFill": 0
+   }
+  },
+  {
+   "publisher": "Consumer Protection BC",
+   "rules": {
+    "offers": 1,
+    "numbers": 3,
+    "accuracy": 0.3333333333333333,
+    "offersWrongFill": 1
+   },
+   "model": {
+    "offers": 1,
+    "numbers": 3,
+    "accuracy": 0,
+    "offersWrongFill": 1
+   },
+   "hybrid": {
+    "offers": 1,
+    "numbers": 3,
+    "accuracy": 0,
+    "offersWrongFill": 0
+   }
+  },
+  {
+   "publisher": "Government of Alberta",
+   "rules": {
+    "offers": 1,
+    "numbers": 4,
+    "accuracy": 0,
+    "offersWrongFill": 1
+   },
+   "model": {
+    "offers": 1,
+    "numbers": 4,
+    "accuracy": 0,
+    "offersWrongFill": 1
+   },
+   "hybrid": {
+    "offers": 1,
+    "numbers": 4,
+    "accuracy": 0.5,
+    "offersWrongFill": 1
+   }
+  }
+ ],
+ "groups": [
+  {
+   "group": "G1",
+   "offers": [
+    "H01",
+    "H06",
+    "H07",
+    "H23"
+   ]
+  },
+  {
+   "group": "G21",
+   "offers": [
+    "H02",
+    "H03",
+    "H05",
+    "H08",
+    "H21",
+    "H22",
+    "H24",
+    "H25",
+    "H26"
+   ]
+  },
+  {
+   "group": "G9",
+   "offers": [
+    "H09",
+    "H10",
+    "H11"
+   ]
+  },
+  {
+   "group": "G17",
+   "offers": [
+    "H17",
+    "H18",
+    "H19"
+   ]
+  }
+ ],
+ "hybridSources": {
+  "structured": 164,
+  "agree": 10,
+  "disagree": 23
+ },
+ "hybridErrors": [
+  {
+   "offer": "H03",
+   "number": "14%",
+   "truth": "other",
+   "hybrid": "rate",
+   "source": "agree",
+   "filled": true,
+   "model": "rate",
+   "rules": "rate"
+  },
+  {
+   "offer": "H04",
+   "number": "$100.00",
+   "truth": "advance",
+   "hybrid": "other",
+   "source": "structured",
+   "filled": true,
+   "model": "payment",
+   "rules": "advance"
+  },
+  {
+   "offer": "H04",
+   "number": "$14.00",
+   "truth": "other",
+   "hybrid": "payment",
+   "source": "disagree",
+   "filled": false,
+   "model": "payment",
+   "rules": "advance"
+  },
+  {
+   "offer": "H05",
+   "number": "$14",
+   "truth": "other",
+   "hybrid": "fee",
+   "source": "structured",
+   "filled": true,
+   "model": "fee",
+   "rules": "fee"
+  },
+  {
+   "offer": "H05",
+   "number": "$100",
+   "truth": "other",
+   "hybrid": "fee",
+   "source": "agree",
+   "filled": true,
+   "model": "fee",
+   "rules": "fee"
+  },
+  {
+   "offer": "H08",
+   "number": "$100.00",
+   "truth": "other",
+   "hybrid": "fee",
+   "source": "disagree",
+   "filled": false,
+   "model": "fee",
+   "rules": "payment"
+  },
+  {
+   "offer": "H08",
+   "number": "$342.00",
+   "truth": "payment",
+   "hybrid": "fee",
+   "source": "disagree",
+   "filled": false,
+   "model": "fee",
+   "rules": "other"
+  },
+  {
+   "offer": "H08",
+   "number": "$14.00",
+   "truth": "other",
+   "hybrid": "payment",
+   "source": "disagree",
+   "filled": false,
+   "model": "payment",
+   "rules": "other"
+  },
+  {
+   "offer": "H08",
+   "number": "$100.00",
+   "truth": "other",
+   "hybrid": "fee",
+   "source": "disagree",
+   "filled": false,
+   "model": "fee",
+   "rules": "payment"
+  },
+  {
+   "offer": "H09",
+   "number": "$42",
+   "truth": "other",
+   "hybrid": "fee",
+   "source": "structured",
+   "filled": true,
+   "model": "fee",
+   "rules": "fee"
+  },
+  {
+   "offer": "H10",
+   "number": "$70",
+   "truth": "other",
+   "hybrid": "fee",
+   "source": "structured",
+   "filled": true,
+   "model": "fee",
+   "rules": "fee"
+  },
+  {
+   "offer": "H11",
+   "number": "$140",
+   "truth": "other",
+   "hybrid": "fee",
+   "source": "structured",
+   "filled": true,
+   "model": "fee",
+   "rules": "fee"
+  },
+  {
+   "offer": "H12",
+   "number": "$750",
+   "truth": "other",
+   "hybrid": "payment",
+   "source": "structured",
+   "filled": true,
+   "model": "payment",
+   "rules": "other"
+  },
+  {
+   "offer": "H13",
+   "number": "$750",
+   "truth": "other",
+   "hybrid": "payment",
+   "source": "structured",
+   "filled": true,
+   "model": "payment",
+   "rules": "other"
+  },
+  {
+   "offer": "H13",
+   "number": "$45",
+   "truth": "other",
+   "hybrid": "fee",
+   "source": "structured",
+   "filled": true,
+   "model": "fee",
+   "rules": "fee"
+  },
+  {
+   "offer": "H13",
+   "number": "$25",
+   "truth": "other",
+   "hybrid": "fee",
+   "source": "structured",
+   "filled": true,
+   "model": "fee",
+   "rules": "fee"
+  },
+  {
+   "offer": "H16",
+   "number": "$257.48",
+   "truth": "payment",
+   "hybrid": "other",
+   "source": "structured",
+   "filled": true,
+   "model": "payment",
+   "rules": "payment"
+  },
+  {
+   "offer": "H17",
+   "number": "$1,115.04",
+   "truth": "other",
+   "hybrid": "payment",
+   "source": "structured",
+   "filled": true,
+   "model": "payment",
+   "rules": "other"
+  },
+  {
+   "offer": "H18",
+   "number": "$1,115.04",
+   "truth": "other",
+   "hybrid": "payment",
+   "source": "structured",
+   "filled": true,
+   "model": "payment",
+   "rules": "other"
+  },
+  {
+   "offer": "H19",
+   "number": "$1,115.04",
+   "truth": "other",
+   "hybrid": "payment",
+   "source": "structured",
+   "filled": true,
+   "model": "payment",
+   "rules": "other"
+  },
+  {
+   "offer": "H20",
+   "number": "$39.45",
+   "truth": "other",
+   "hybrid": "payment",
+   "source": "disagree",
+   "filled": false,
+   "model": "payment",
+   "rules": "other"
+  },
+  {
+   "offer": "H20",
+   "number": "$539.45",
+   "truth": "other",
+   "hybrid": "payment",
+   "source": "structured",
+   "filled": true,
+   "model": "payment",
+   "rules": "other"
+  },
+  {
+   "offer": "H21",
+   "number": "14%",
+   "truth": "other",
+   "hybrid": "rate",
+   "source": "agree",
+   "filled": true,
+   "model": "rate",
+   "rules": "rate"
+  },
+  {
+   "offer": "H21",
+   "number": "$42",
+   "truth": "other",
+   "hybrid": "fee",
+   "source": "disagree",
+   "filled": false,
+   "model": "fee",
+   "rules": "advance"
+  },
+  {
+   "offer": "H22",
+   "number": "14%",
+   "truth": "other",
+   "hybrid": "fee",
+   "source": "structured",
+   "filled": true,
+   "model": "rate",
+   "rules": "rate"
+  },
+  {
+   "offer": "H22",
+   "number": "$42",
+   "truth": "other",
+   "hybrid": "fee",
+   "source": "disagree",
+   "filled": false,
+   "model": "fee",
+   "rules": "other"
+  },
+  {
+   "offer": "H24",
+   "number": "$70",
+   "truth": "other",
+   "hybrid": "fee",
+   "source": "disagree",
+   "filled": false,
+   "model": "fee",
+   "rules": "other"
+  },
+  {
+   "offer": "H25",
+   "number": "$42",
+   "truth": "other",
+   "hybrid": "fee",
+   "source": "disagree",
+   "filled": false,
+   "model": "fee",
+   "rules": "other"
+  },
+  {
+   "offer": "H26",
+   "number": "14%",
+   "truth": "other",
+   "hybrid": "rate",
+   "source": "agree",
+   "filled": true,
+   "model": "rate",
+   "rules": "rate"
+  },
+  {
+   "offer": "H26",
+   "number": "$342",
+   "truth": "payment",
+   "hybrid": "advance",
+   "source": "disagree",
+   "filled": false,
+   "model": "advance",
+   "rules": "other"
+  },
+  {
+   "offer": "H28",
+   "number": "$20",
+   "truth": "other",
+   "hybrid": "advance",
+   "source": "disagree",
+   "filled": false,
+   "model": "advance",
+   "rules": "fee"
+  },
+  {
+   "offer": "H28",
+   "number": "30%",
+   "truth": "other",
+   "hybrid": "rate",
+   "source": "structured",
+   "filled": true,
+   "model": "rate",
+   "rules": "rate"
+  },
+  {
+   "offer": "H30",
+   "number": "14 per cent",
+   "truth": "other",
+   "hybrid": "rate",
+   "source": "agree",
+   "filled": true,
+   "model": "rate",
+   "rules": "rate"
+  },
+  {
+   "offer": "H30",
+   "number": "$100",
+   "truth": "advance",
+   "hybrid": "payment",
+   "source": "disagree",
+   "filled": false,
+   "model": "payment",
+   "rules": "other"
+  },
+  {
+   "offer": "H31",
+   "number": "14%",
+   "truth": "other",
+   "hybrid": "rate",
+   "source": "agree",
+   "filled": true,
+   "model": "rate",
+   "rules": "rate"
+  },
+  {
+   "offer": "H31",
+   "number": "$100",
+   "truth": "advance",
+   "hybrid": "fee",
+   "source": "disagree",
+   "filled": false,
+   "model": "fee",
+   "rules": "other"
+  },
+  {
+   "offer": "H31",
+   "number": "$14",
+   "truth": "other",
+   "hybrid": "fee",
+   "source": "disagree",
+   "filled": false,
+   "model": "fee",
+   "rules": "other"
+  },
+  {
+   "offer": "H32",
+   "number": "$1,500",
+   "truth": "other",
+   "hybrid": "advance",
+   "source": "structured",
+   "filled": true,
+   "model": "advance",
+   "rules": "advance"
+  },
+  {
+   "offer": "H32",
+   "number": "62",
+   "truth": "other",
+   "hybrid": "term",
+   "source": "structured",
+   "filled": true,
+   "model": "term",
+   "rules": "term"
+  }
+ ]
+}

@@ -11,7 +11,7 @@ Written December 5, 2026, after the hybrid reader was frozen and before it was r
 
 ## What this set is
 
-32 loan cost examples copied word for word from 15 public pages run by 12 publishers: 8 lenders (GoDay, Captain Cash, Credit2Go, EasyCap, Dolli, Unity Loans, Tide Water Financial, Cash Stop Loans) and 4 government bodies (Nova Scotia, Manitoba, Alberta, Consumer Protection BC). None of these publishers is in the development set. Pages were read on December 5, 2026 with a plain HTTP request: nothing behind a login, nothing paid, no personal data. Whitespace was collapsed; the words and numbers are unchanged. `build_set.py` checks that each excerpt is a verbatim piece of the fetched page and records its SHA-256 in `offers.jsonl`. Excerpts are short quotations kept for research and attribution, with the page URL on each one.
+32 loan cost examples copied word for word from 14 public pages run by 12 publishers: 8 lenders (GoDay, Captain Cash, Credit2Go, EasyCap, Dolli, Unity Loans, Tide Water Financial, Cash Stop Loans) and 4 government bodies (Nova Scotia, Manitoba, Alberta, Consumer Protection BC). None of these publishers is in the development set. Pages were read on December 5, 2026 with a plain HTTP request: nothing behind a login, nothing paid, no personal data. Whitespace was collapsed; the words and numbers are unchanged. `build_set.py` checks that each excerpt is a verbatim piece of the fetched page and records its SHA-256 in `offers.jsonl`. Excerpts are short quotations kept for research and attribution, with the page URL on each one.
 
 Pages that could not be read with a plain request were skipped (canada.ca timed out from this machine; PAY2DAY, Cash Money, LendCare and easyfinancial refused or returned no content).
 
@@ -19,7 +19,7 @@ Pages that could not be read with a plain request were skipped (canada.ca timed 
 
 - Not independent labelling. I wrote the labels myself, from the rules below.
 - Not signed loan agreements. These are advertised representative examples and regulator explanations.
-- Mostly payday wording: 22 of the 32 offers are payday or short-term disclosures, because those pages publish worked examples most often. Several are near copies of each other (the same disclosure template across provinces, or the same example on sister sites). The results are reported for all offers, for one offer per template group, and by publisher.
+- Mostly payday wording: 24 of the 32 offers are payday or short-term disclosures, because those pages publish worked examples most often. Several are near copies of each other (the same disclosure template across provinces, or the same example on sister sites). The results are reported for all offers, for one offer per template group, and by publisher.
 - Small. The numbers below are a second outside check, not a measure of real-world accuracy.
 
 ## Labelling rules
