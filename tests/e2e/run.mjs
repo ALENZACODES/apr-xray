@@ -115,7 +115,8 @@ try {
 
   // Round 4: key figures, the 35% scale, and a missed charge added and removed through the UI.
   const kpiA = await text('#results .kpis');
-  check('key figures show cash, repayment and cost from one scenario', kpiA.includes('$3,000') && kpiA.includes('$5,928') && kpiA.includes('$2,928') && /scenarios tested/i.test(kpiA), kpiA);
+  check('key figures show cash, repayment and cost from one scenario', kpiA.includes('$3,000') && kpiA.includes('$5,928') && kpiA.includes('$2,928') && !/scenarios tested/i.test(kpiA), kpiA);
+  check('the scenario count sits in the workings, not the key figures', /Calculation scenarios tested: [\d,]+/.test(await text('[data-offer-result="A"], #results')));
   const scaleA = await b.evaluate(`document.querySelector('#results .scale svg')?.getAttribute('aria-label') || ''`);
   check('APR scale shows the tested range against the 35% line', /47\.44% to 52\.51%/.test(scaleA) && /35% line/.test(scaleA), scaleA);
   await b.evaluate(`document.querySelector('[data-add-charge="A"]').click(), true`);
@@ -194,6 +195,13 @@ try {
   rep = await b.evaluate(`document.querySelector('#report').textContent`);
   if (!rep.includes('[name]')) console.log('report text:', rep.slice(0, 400));
   check('report masks names and account numbers when offer text is included', rep.includes('[name]') && rep.includes('[number]') && !rep.includes('Sam Patel') && !rep.includes('88213377'));
+  // The report screenshot shows a confirmed review, not a provisional one.
+  await settle('A', 'paid_separately');
+  await tickAll('A');
+  await b.evaluate(`document.querySelector('[data-confirm="A"]').click(), true`);
+  await b.waitFor(`/Confirmed by you/.test(document.querySelector('[data-testid="status-A"]')?.textContent || '')`, 5000).catch(() => {});
+  const repHtml = await b.evaluate(`document.querySelector('#report').innerHTML`);
+  check('report of a reviewed offer says Confirmed and records each check', /Confirmation status: Confirmed\./.test(repHtml) && !/<td>No<\/td>/.test(repHtml) && /<td>Yes<\/td>/.test(repHtml), repHtml.replace(/<[^>]+>/g, ' ').slice(0, 160));
   await b.send('Emulation.setEmulatedMedia', { media: 'print' });
   await b.evaluate(`window.scrollTo(0, 0), true`);
   await shot('6-report');
@@ -296,7 +304,7 @@ try {
   const keptStatus = await b.evaluate(`document.querySelector('[data-testid="status-A"]')?.textContent || ''`);
   check('the result says "User-selected figures; stated total still conflicts"', /User-selected figures; stated total still conflicts/.test(keptStatus), keptStatus);
   await b.evaluate(`document.querySelector('#results').scrollIntoView(), true`);
-  await shot('5-payday');
+  await shot('5-conflict');
 
   check('no console errors', consoleErrors.length === 0, consoleErrors.slice(0, 3).join(' | ') + (consoleErrors.length ? ` [failed requests: ${failedReqs.slice(0, 4).join(', ')}]` : ''));
 } catch (e) {

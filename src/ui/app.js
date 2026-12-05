@@ -234,7 +234,7 @@ function formFor(o) {
   let h = `<div class="offer-form" data-offer="${id}"><h3>Offer ${id}</h3>`;
   if (o.stale) h += `<p class="provisional" data-testid="stale-${id}">The offer text was changed after it was read. Press Read again before relying on these figures.</p>`;
   if (o.modelReady) h += `<p class="fine" data-testid="model-kept-${id}">The AI model is ready. Your answers and edits were kept; press Read again to label this offer with the model.</p>`;
-  h += `<div class="marked" aria-label="Offer ${id} text with numbers marked">${marked(o)}</div><p class="fine">AI confidence is not a guarantee of accuracy. Check the highlighted number against your original offer.</p>`;
+  h += `<div class="marked" aria-label="Offer ${id} text with numbers marked">${marked(o)}</div><p class="fine">Labels shown on the text came from explicit loan wording. A number marked "check" is used only after you choose what it is. Compare every highlighted number with your original offer.</p>`;
   h += guide(o);
   if (unsure.length) {
     h += `<div class="questions"><h3>Please check ${unsure.length === 1 ? 'one number' : `${unsure.length} numbers`}</h3>`;
@@ -468,7 +468,7 @@ function resultCard(o) {
     ? `<p class="provisional" data-testid="status-${o.id}">${CONFLICT_STATUS}. You kept figures that do not match a total stated in the offer, so treat this result with care.</p>`
     : r.provisional
     ? `<p class="provisional" data-testid="status-${o.id}">Provisional result. Check each value against your offer, answer any open questions, and confirm before treating this as a final reading.</p>`
-    : `<p class="fine confirmed" data-testid="status-${o.id}">You ticked the loan amount, the payment schedule and each charge as checked against your offer. That records your review; it does not prove the reading is right.</p>`;
+    : `<p class="fine confirmed" data-testid="status-${o.id}">Confirmed by you. You ticked the loan amount, the payment schedule and each charge as checked against your offer. That records your review; it does not prove the reading is right.</p>`;
   const stale = o.stale ? `<p class="provisional" data-testid="stale-result-${o.id}">The offer text was changed after it was read. These figures belong to the earlier text until you press Read again.</p>` : '';
   if (r.charges.contingent?.length) plain += ` Not counted, because they only apply if something goes wrong: ${esc(r.charges.contingent.map((c) => `${c.name || 'charge'} ${money(c.amount)}`).join(', '))}.`;
   let h = `<article class="offer-result" aria-labelledby="res${o.id}"><h3 id="res${o.id}">Offer ${o.id}</h3>${stale}${status}<p class="plain">${plain}</p>`;
