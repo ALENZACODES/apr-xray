@@ -29,6 +29,11 @@ const shot = async (name) => {
 };
 const setVal = (sel, v) => b.evaluate(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); el.value = ${JSON.stringify(v)}; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
 const text = (sel) => b.evaluate(`document.querySelector(${JSON.stringify(sel)})?.textContent || ''`);
+// Answer every "how is it paid?" question still at "Not sure", one at a time (each answer re-renders the form).
+const settle = (id, value) => b.evaluate(`(() => { let n = 0; for (let k = 0; k < 10; k++) { const el = [...document.querySelectorAll('[data-offer="${id}"] select[id^="gs${id}-"]')].find(x => x.value === 'unknown'); if (!el) break; el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event('change', { bubbles: true })); n++; } return n; })()`);
+// Tick "I checked this against my offer" for every value, as a person would after comparing.
+const tickAll = (id) => b.evaluate(`(() => { let n = 0; for (let k = 0; k < 20; k++) { const cb = document.querySelector('[data-offer="${id}"] [data-review]:not(:checked)'); if (!cb) break; cb.checked = true; cb.dispatchEvent(new Event('change', { bubbles: true })); n++; } return n; })()`);
+const confirmState = (id) => b.evaluate(`JSON.stringify({ disabled: document.querySelector('[data-confirm="${id}"]')?.disabled, blockers: window.__aprx.confirmationBlockers(window.__aprx.offers.${id}) })`).then(JSON.parse);
 
 try {
   await b.send('Network.enable');
@@ -84,6 +89,11 @@ try {
     return JSON.stringify(out);
   })()`));
   check('confirm is refused while a number question is open', blocked.confirmed === false && blocked.blockers.some((x) => /label/i.test(x)), JSON.stringify(blocked));
+  // Round 6: the plan's settlement must be answered and each value ticked before Confirm turns on.
+  const preTick = await confirmState('A');
+  check('confirm stays off until each value is checked against the offer and the plan settlement is answered', preTick.disabled === true && preTick.blockers.some((x) => /checked the amount borrowed/.test(x)) && preTick.blockers.some((x) => /Say how the .* is paid/.test(x)), JSON.stringify(preTick));
+  await settle('A', 'paid_separately');
+  await tickAll('A');
   await b.evaluate(`document.querySelector('[data-confirm="A"]').click(), true`);
   await b.waitFor(`/confirmed/i.test(document.querySelector('[data-testid="status-A"]')?.textContent || '')`, 5000);
   check('Offer A marked confirmed after review', /confirmed/i.test(await text('[data-testid="status-A"]')));
@@ -112,14 +122,39 @@ try {
   const addedBlocked = JSON.parse(await b.evaluate(`JSON.stringify({ ready: window.__aprx.offers.A.result.ready, confirmed: window.__aprx.offers.A.input.confirmed, n: window.__aprx.offers.A.input.charges.length, focus: document.activeElement?.id })`));
   check('adding a missed charge asks for its amount and drops the confirmation', addedBlocked.ready === false && addedBlocked.confirmed === false && addedBlocked.n === 2 && addedBlocked.focus === 'caA-1', JSON.stringify(addedBlocked));
   await setVal('#caA-1', '50');
+  await settle('A', 'deducted_from_advance');
   const aprFee = await text('[data-testid="apr-A"]');
   const stFee = await text('[data-testid="status-A"]');
   check('a $50 up-front fee typed by the user raises the estimate and leaves it provisional', /provisional/i.test(stFee) && !aprFee.includes('47.58%') && parseFloat(aprFee) > 47.58, aprFee);
+  await tickAll('A');
   await b.evaluate(`document.querySelector('[data-confirm="A"]').click(), true`);
   check('the offer can be confirmed again with the added charge', /confirmed/i.test(await text('[data-testid="status-A"]')));
   await b.evaluate(`document.querySelector('[data-remove-charge="1"]').click(), true`);
   const removed = JSON.parse(await b.evaluate(`JSON.stringify({ apr: document.querySelector('[data-testid="apr-A"]')?.textContent, confirmed: window.__aprx.offers.A.input.confirmed, n: window.__aprx.offers.A.input.charges.length })`));
   check('removing the charge restores 47.58% to 52.42% and needs a new confirmation', removed.apr.includes('47.58%') && removed.apr.includes('52.42%') && removed.confirmed === false && removed.n === 1, JSON.stringify(removed));
+  await tickAll('A');
+  await b.evaluate(`document.querySelector('[data-confirm="A"]').click(), true`);
+  // Round 6: changing a value after it was ticked clears that tick and the confirmation.
+  await setVal('#advanceA', '3100');
+  const changed = JSON.parse(await b.evaluate(`JSON.stringify({ tick: document.querySelector('[data-offer="A"] [data-review="advance"]')?.checked, confirmed: window.__aprx.offers.A.input.confirmed, status: document.querySelector('[data-testid="status-A"]')?.textContent || '' })`));
+  check('changing a checked value clears its tick and the confirmation', changed.tick === false && changed.confirmed === false && /provisional/i.test(changed.status), JSON.stringify(changed));
+  // A typed value survives a label correction elsewhere in the offer.
+  const plan = JSON.parse(await b.evaluate(`JSON.stringify(window.__aprx.offers.A.labelled.find(s => s.text === '$4'))`));
+  await setVal(`#lA-${plan.start}`, 'fee');
+  const kept = await b.evaluate(`window.__aprx.offers.A.input.advance`);
+  check('a typed value is kept when another label is corrected', kept === 3100, String(kept));
+  await setVal(`#lA-${plan.start}`, 'addon');
+  await settle('A', 'paid_separately');
+  await setVal('#advanceA', '3000');
+  await tickAll('A');
+  await b.evaluate(`document.querySelector('[data-confirm="A"]').click(), true`);
+  // Editing the pasted text after reading makes the result stale until it is read again.
+  await b.evaluate(`(() => { const el = document.querySelector('#textA'); el.value = el.value + ' Extra words.'; el.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  const stale = JSON.parse(await b.evaluate(`JSON.stringify({ banner: !!document.querySelector('[data-testid="stale-A"]'), result: !!document.querySelector('[data-testid="stale-result-A"]'), disabled: document.querySelector('[data-confirm="A"]')?.disabled, confirmed: window.__aprx.offers.A.input.confirmed })`));
+  check('editing the offer text marks the result stale and turns Confirm off', stale.banner && stale.result && stale.disabled === true && stale.confirmed === false, JSON.stringify(stale));
+  await b.evaluate(`(() => { const el = document.querySelector('#textA'); el.value = el.value.replace(' Extra words.', ''); el.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  check('restoring the read text clears the stale warning', !(await b.evaluate(`!!document.querySelector('[data-testid="stale-A"]')`)));
+  await tickAll('A');
   await b.evaluate(`document.querySelector('[data-confirm="A"]').click(), true`);
 
   // Offer B and comparison.
@@ -133,6 +168,9 @@ try {
   if (qB) { await b.evaluate(`document.querySelector('[data-offer="B"]').scrollIntoView(), true`); await shot('3-question-offer-b'); }
   await answer('B', truthB);
   await setVal('#fundingStartB', '2026-12-15');
+  const settleB = await b.evaluate(`window.__aprx.offers.B.input.charges[0]?.settlement`);
+  check('Offer B: "$99 set-up fee deducted" is read as taken off the advance', settleB === 'deducted_from_advance', String(settleB));
+  await tickAll('B');
   await b.evaluate(`document.querySelector('[data-confirm="B"]').click(), true`);
   const r = await b.evaluate(`JSON.stringify({cash: window.__aprx.offers.B.result.cashInHand, cost: window.__aprx.offers.B.result.allInCost.without, timing: window.__aprx.offers.B.input.charges[0]?.timing, kind: window.__aprx.offers.B.input.charges[0]?.kind})`);
   const rb = JSON.parse(r);
@@ -240,7 +278,20 @@ try {
     const block = document.querySelector('#confirmBlockA, [data-testid="confirm-block-A"]')?.textContent || '';
     return JSON.stringify({ disabled: btn?.disabled, block, blockers: window.__aprx.confirmationBlockers(window.__aprx.offers.A), ready: window.__aprx.offers.A.result.ready });
   })()`));
-  check('confirm button and blockers refresh after the invalid count is corrected', fixedCount.disabled === false && fixedCount.ready === true && !/whole number/i.test(fixedCount.block) && (fixedCount.blockers || []).length === 0, JSON.stringify(fixedCount));
+  check('blockers refresh after the invalid count is corrected (only the schedule tick remains)', fixedCount.ready === true && !/whole number/i.test(fixedCount.block) && (fixedCount.blockers || []).every((x) => /^Tick that you checked/.test(x)), JSON.stringify(fixedCount));
+  await tickAll('A');
+  const afterTick = await confirmState('A');
+  check('confirm turns on once the changed schedule is checked again', afterTick.disabled === false && afterTick.blockers.length === 0, JSON.stringify(afterTick));
+  // A stated total that does not match the figures blocks confirmation until fixed or acknowledged.
+  await b.evaluate(`document.querySelector('#textA').value = '$1,000 loan. 12 monthly payments of $99.67. Total amount payable: $1,300.', document.querySelector('#readA').click(), true`);
+  await b.waitFor(`window.__aprx.offers.A.text.includes('$1,300') && !!window.__aprx.offers.A.result`, 10000);
+  await answer('A', { '$1,000': 'advance', '12': 'count', '$99.67': 'payment', '$1,300': 'other' });
+  await tickAll('A');
+  const mism = await confirmState('A');
+  check('a stated-total mismatch blocks confirmation', mism.disabled === true && mism.blockers.some((x) => /stated total/.test(x)) && !!(await b.evaluate(`!!document.querySelector('[data-testid="totals-mismatch"]')`)), JSON.stringify(mism));
+  await b.evaluate(`(() => { const el = document.querySelector('[data-offer="A"] [data-k="totalsAck"]'); el.checked = true; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  const acked = await confirmState('A');
+  check('ticking that the offer was checked releases the mismatch blocker', acked.disabled === false && acked.blockers.length === 0, JSON.stringify(acked));
   await b.evaluate(`document.querySelector('#results').scrollIntoView(), true`);
   await shot('5-payday');
 

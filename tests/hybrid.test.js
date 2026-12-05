@@ -4,7 +4,7 @@ import { findNumbers } from '../src/reader/find.js';
 import { structuredRole, decide, termOf, singlePayment, KEY_ROLES } from '../src/reader/hybrid.js';
 import { extractFields, resolveCharge, checkStatedTotals, unsupportedShapes, termKey } from '../src/ui/extract.js';
 import { compute, validateInput } from '../src/ui/compute.js';
-import { confirmationBlockers } from '../src/ui/confirm.js';
+import { confirmationBlockers, markAllReviewed } from '../src/ui/confirm.js';
 
 const span = (text, t, n = 0) => {
   const all = findNumbers(text).filter((s) => s.text === t);
@@ -107,7 +107,8 @@ test('agreement fills a field, a type mismatch does not, and structured wording 
 
 test('a percentage fee never becomes a dollar amount on its own (1.99% is not $1.99)', () => {
   const t = 'Loan of $5,000. Processing fee: 1.99%.';
-  const spans = decide(t, findNumbers(t), null);
+  // The wording says fee; a reader agreeing with it lets the structured reading fill the label.
+  const spans = decide(t, findNumbers(t), fakeModel(t, { '1.99%': { role: 'fee', confidence: 0.9 }, '$5,000': { role: 'advance', confidence: 0.9 } }));
   const f = extractFields(t, spans);
   const c = f.charges.find((x) => x.percent === 1.99);
   assert.ok(c, 'percentage fee found');
@@ -122,7 +123,7 @@ test('a percentage fee never becomes a dollar amount on its own (1.99% is not $1
 });
 
 test('confirmation is blocked until the basis of a percentage fee is given, then the fee is priced on that basis', () => {
-  const charge = { kind: 'fee', name: 'Processing fee', amountType: 'percentage', percent: 1.99, basis: 'unknown', dollarAmount: null, amount: null, timing: 'upfront', requiresConfirmation: true };
+  const charge = { kind: 'fee', name: 'Processing fee', amountType: 'percentage', percent: 1.99, basis: 'unknown', dollarAmount: null, amount: null, timing: 'upfront', requiresConfirmation: true, settlement: 'deducted_from_advance' };
   const input = { advance: 5000, payment: 235, count: 24, frequency: 'monthly', product: 'instalment', charges: [charge], fundingStart: '2026-12-15', assumeNew: true };
   const b = confirmationBlockers({ input, labelled: [], fields: { conflicts: [] } });
   assert.ok(b.some((x) => /1\.99% Processing fee is a percentage of/.test(x)), b.join('; '));
@@ -130,7 +131,7 @@ test('confirmation is blocked until the basis of a percentage fee is given, then
   const ok = compute({ ...input, charges: [{ ...charge, basis: 'advance' }] });
   assert.equal(ok.ready, true);
   assert.equal(ok.cashInHand, 5000 - 99.5);
-  assert.deepEqual(confirmationBlockers({ input: { ...input, charges: [{ ...charge, basis: 'advance' }] }, labelled: [], fields: { conflicts: [] } }), []);
+  assert.deepEqual(confirmationBlockers(markAllReviewed({ input: { ...input, charges: [{ ...charge, basis: 'advance' }] }, labelled: [], fields: { conflicts: [] } })), []);
 });
 
 test('a percentage fee is not double-counted: priced once on the advance, it is up front only', () => {

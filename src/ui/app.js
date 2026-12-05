@@ -4,9 +4,9 @@ import { ROLES, ROLE_LABEL } from '../reader/roles.js';
 import { CHARGE_RULES } from '../legal/charges.js';
 import { PAYDAY_CONDITIONS, PAYDAY_CHARGE_GROUPS } from '../legal/path.js';
 import { REVIEW_STATUS } from '../legal/sources.js';
-import { extractFields, checkStatedTotals } from './extract.js';
+import { extractFields, checkStatedTotals, SETTLEMENTS } from './extract.js';
 import { compute, money, validateInput } from './compute.js';
-import { confirmationBlockers, confirmButtonState, tryConfirm } from './confirm.js';
+import { confirmationBlockers, confirmButtonState, tryConfirm, reviewItems, isReviewed, markReviewed, chargeKey, totalsSig } from './confirm.js';
 import { buildReport } from './report.js';
 import { redactionPreview } from './mask.js';
 
@@ -41,7 +41,15 @@ async function loadModel() {
       state.model = embed;
       badge.textContent = 'Model: ready, on this device';
       badge.classList.add('ok');
-      for (const id of Object.keys(state.offers)) if (state.offers[id].source === 'rules') await read(id);
+      // Re-read offers labelled before the model was ready, unless the user has already answered or edited
+      // something: their work is kept, and they can press Read again to use the model.
+      let kept = false;
+      for (const id of Object.keys(state.offers)) {
+        const o = state.offers[id];
+        if (o.source !== 'rules') continue;
+        if (o.touched) { o.modelReady = true; kept = true; } else await read(id);
+      }
+      if (kept) renderForms();
       return;
     } catch (e) {
       lastErr = e;
@@ -64,7 +72,7 @@ async function read(id) {
   if (!text) { $(`#text${id}`).focus(); return; }
   const { spans, source } = await label(text);
   const prev = state.offers[id];
-  const o = { id, text, spans, source, answers: {}, input: { fundingStart: prev?.input.fundingStart || todayIso(), assumeNew: true, conditions: {} } };
+  const o = { id, text, spans, source, answers: {}, typed: {}, reviewed: {}, input: { fundingStart: prev?.input.fundingStart || todayIso(), assumeNew: true, conditions: {} } };
   state.offers[id] = o;
   deriveFields(o);
   renderForms();
@@ -79,19 +87,23 @@ function deriveFields(o) {
   const keep = o.input;
   const resolved = o.resolved || {};
   const clash = (role) => f.conflicts.some((c) => c.role === role);
+  // A value the user typed is never overwritten when another label is corrected or the model finishes loading.
+  const typed = o.typed || {};
+  const val = (k, role, fv) => (typed[k] ? keep[k] : clash(role) ? (resolved[k] ? keep[k] : null) : (fv ?? null));
+  for (const k of Object.keys(typed)) if (typed[k] && f[k]) f[k] = { typed: true };
   o.input = {
-    advance: clash('advance') ? (resolved.advance ? keep.advance : null) : (f.advance?.value ?? null),
-    payment: clash('payment') ? (resolved.payment ? keep.payment : null) : (f.payment?.value ?? null),
-    count: clash('count') ? (resolved.count ? keep.count : null) : (f.count?.value ?? null),
-    frequency: f.frequency,
-    termDays: clash('term') ? (resolved.termDays ? keep.termDays : null) : (f.termDays?.value ?? null),
-    product: f.product,
+    advance: val('advance', 'advance', f.advance?.value),
+    payment: val('payment', 'payment', f.payment?.value),
+    count: val('count', 'count', f.count?.value),
+    frequency: typed.frequency ? keep.frequency : f.frequency,
+    termDays: val('termDays', 'term', f.termDays?.value),
+    product: typed.product ? keep.product : f.product,
     // Keep the user's edits to a found charge, drop the ones they removed, and keep charges they added.
     charges: f.charges
       .filter((c) => !(o.removed || []).includes(c.span.start))
       .map((c) => {
         const k = keep.charges?.find((x) => x.span?.start === c.span.start);
-        return k ? { ...c, name: k.name, amount: k.amount, kind: k.kind, timing: k.timing, required: k.required ?? null, basis: k.basis ?? c.basis, dollarAmount: k.dollarAmount ?? c.dollarAmount } : { ...c, required: null };
+        return k ? { ...c, name: k.name, amount: k.amount, kind: k.kind, timing: k.timing, required: k.required ?? null, basis: k.basis ?? c.basis, dollarAmount: k.dollarAmount ?? c.dollarAmount, settlement: k.settlement ?? c.settlement, categoryConfirmed: k.categoryConfirmed ?? false } : { ...c, required: null };
       })
       .concat(o.manual || []),
     fundingStart: keep.fundingStart,
@@ -99,6 +111,7 @@ function deriveFields(o) {
     conditions: keep.conditions || {},
     unsupported: f.unsupported || [],
     shapeOk: keep.shapeOk ?? null,
+    totalsAck: keep.totalsAck ?? null,
     confirmed: false,
   };
 }
@@ -120,7 +133,8 @@ const pct = (v) => `${Math.round(v * 100)}%`;
 // Where a label came from, in plain words.
 function how(s) {
   if (s.confirmed) return 'confirmed by you';
-  if (s.source === 'structured') return "matched the offer's own wording";
+  if (s.source === 'document') return "from the offer's own arithmetic";
+  if (s.source === 'structured') return "matched the offer's own wording, checked against the other readers";
   if (s.source === 'agree') return `AI model and keyword rules agree, AI confidence score: ${pct(s.confidence)}`;
   if (s.source === 'model') return `AI confidence score: ${pct(s.confidence)}`;
   return 'keyword rules';
@@ -139,16 +153,19 @@ const BASIS = [['unknown', 'Not sure yet'], ['advance', 'The amount borrowed (ch
 function whyAsk(s) {
   const r = s.readings || {};
   const parts = [];
+  if (r.structured) parts.push(`The offer's wording suggests <strong>${esc(ROLE_LABEL[r.structured.role])}</strong>: ${esc(r.structured.reason)}.`);
   if (r.model) parts.push(`The AI model read it as <strong>${esc(ROLE_LABEL[r.model.role])}</strong> (AI confidence score: ${pct(r.model.confidence)}).`);
   if (r.rules) parts.push(`The keyword rules read it as <strong>${esc(ROLE_LABEL[r.rules.role])}</strong>.`);
-  const tip = s.source === 'disagree'
+  const tip = s.source === 'structured-check'
+    ? 'No reader agrees with the wording on a number that changes the money, so the app asks you.'
+    : s.source === 'disagree'
     ? 'When the two disagree on a number that changes the money, the app does not pick the more confident one. You decide.'
     : 'Neither reader is sure enough to fill it in for you.';
   return `<p class="why">${parts.join(' ')} ${tip}</p>`;
 }
 function picks(o, s) {
   const r = s.readings || {};
-  const roles = [...new Set([r.model?.role, r.rules?.role].filter(Boolean))];
+  const roles = [...new Set([r.structured?.role, r.model?.role, r.rules?.role].filter(Boolean))];
   return `<div class="row picks">${roles.map((role) => `<button type="button" class="ghost small" data-pick="${s.start}" data-offer-id="${o.id}" data-role="${role}">It is: ${esc(ROLE_LABEL[role])}</button>`).join('')}</div>`;
 }
 
@@ -156,16 +173,30 @@ function picks(o, s) {
 function guide(o) {
   const id = o.id, i = o.input, f = o.fields;
   const row = (q, a, extra = '') => `<div class="g-row"><p class="g-q">${q}</p><p class="g-a">${a}</p>${extra}</div>`;
-  let h = `<div class="guide" aria-labelledby="g${id}"><h3 id="g${id}">Review your loan offer</h3>`;
-  h += row('How much are you borrowing?', i.advance > 0 ? `<strong>${money(i.advance)}</strong> <span class="fine">${f.advance?.span ? `found as "${esc(f.advance.span.text)}"` : 'typed by you'}</span>` : (o.labelled.some((s) => !s.accepted) ? 'Not filled yet. Answer the question below, or type it in the details.' : 'Not found yet. Type it in the details below.'));
+  const items = reviewItems(o);
+  // One tick per value: "I checked this against my offer". Changing the value clears it.
+  const rv = (key) => {
+    const it = items.find((x) => x.key === key);
+    return it ? `<label class="rv"><input type="checkbox" data-review="${esc(key)}"${isReviewed(o, it) ? ' checked' : ''}> I checked this against my offer</label>` : '';
+  };
+  let h = `<div class="guide" aria-labelledby="g${id}"><h3 id="g${id}">Review your loan offer</h3><p class="fine">Check each value against your original offer and tick it. Confirm stays off until every value is ticked.</p>`;
+  h += row('How much are you borrowing?', i.advance > 0 ? `<strong>${money(i.advance)}</strong> <span class="fine">${f.advance?.span ? `found as "${esc(f.advance.span.text)}"` : 'typed by you'}</span>` : (o.labelled.some((s) => !s.accepted) ? 'Not filled yet. Answer the question below, or type it in the details.' : 'Not found yet. Type it in the details below.'), rv('advance'));
   const pay = i.payment > 0 ? money(i.payment) : '?';
   const often = i.frequency ? FREQ_WORDS[i.frequency] : 'how often is not stated';
-  h += row('How often do you pay?', i.count > 0 || i.payment > 0 ? `<strong>${i.count ?? '?'} payment${i.count === 1 ? '' : 's'} of ${pay}</strong>, ${esc(often)}` : 'Not found yet. Type the payment and the number of payments below.');
+  h += row('How often do you pay?', i.count > 0 || i.payment > 0 ? `<strong>${i.count ?? '?'} payment${i.count === 1 ? '' : 's'} of ${pay}</strong>, ${esc(often)}` : 'Not found yet. Type the payment and the number of payments below.', rv('schedule'));
   const ch = i.charges || [];
   h += row('Are there additional charges?', ch.length
     ? ch.map((c) => `<strong>${esc(c.name || 'Charge')}</strong>: ${c.amountType === 'percentage' ? `${c.percent}%` : money(c.amount)}${c.timing === 'per_payment' ? ' per payment' : ' up front'}`).join('<br>')
     : 'None found in the text. If the offer has one, use "Add a missed charge" below.');
+  if (f.included?.length) h += row('Already inside the repayment', f.included.map((c) => `${esc(c.name || 'Cost')} ${money(c.amount)}: the offer's own figures show it is inside ${esc(c.inside)}, so it is not added again.`).join('<br>'));
+  if (f.contingent?.length) h += row('Only if something goes wrong', f.contingent.map((c) => `${esc(c.name || 'Charge')} ${money(c.amount)}`).join('<br>'), '<p class="fine">Charges such as NSF, late or deferral fees are not part of the scheduled cost, so they are left out of these figures. They are listed here so you know about them.</p>');
   ch.forEach((c, n) => {
+    const nm = esc(c.name || 'charge');
+    const amt = c.amountType === 'percentage' ? `${c.percent}%` : money(c.amount);
+    h += row(`How is the ${nm} (${amt}) paid?`, `<label class="sr" for="gs${id}-${n}">How the ${nm} is paid</label><select id="gs${id}-${n}" data-c="${n}" data-ck="settlement">${opts(SETTLEMENTS, c.settlement || 'unknown')}</select>`, `<p class="fine">${c.timing === 'per_payment' ? `Is the ${amt} already included in the ${money(i.payment)} payment, or paid on top of it?` : `Is the ${amt} taken off the money you receive, paid separately, or already included in the payments?`} This decides whether it is added to your borrowing cost.</p>${rv(chargeKey(c, n))}`);
+    if (c.categoryReview && !c.categoryConfirmed && (c.categoryOptions || []).length > 1) {
+      h += row(`What kind of charge is the ${nm}?`, `<label class="sr" for="gk${id}-${n}">Category of the ${nm}</label><select id="gk${id}-${n}" data-c="${n}" data-ck="kind"><option value="">Choose</option>${opts(c.categoryOptions.map((k) => [k, CHARGE_RULES[k]?.label || k]), '')}</select>`, '<p class="fine">The AI model and the keyword rules put this charge in different categories, and the choice changes the APR estimate, so the app asks.</p>');
+    }
     if (c.amountType === 'percentage') {
       h += row(`What is the ${c.percent}% ${esc(c.name || 'charge')} charged on?`, `<label class="sr" for="gb${id}-${n}">Basis of the ${c.percent}% charge</label><select id="gb${id}-${n}" data-c="${n}" data-ck="basis">${opts(BASIS, c.basis || 'unknown')}</select>`, '<p class="fine">A percentage is not a dollar amount. 1.99% of $5,000 is $99.50, not $1.99, so the app waits for your answer.</p>');
     }
@@ -186,8 +217,8 @@ function totalsHtml(o) {
     const calc = t.kind === 'repay' ? `${o.input.count} payments of ${money(o.input.payment)} add up to ${money(t.calculated)}` : `the payments minus the amount advanced come to ${money(t.calculated)}`;
     return t.ok
       ? `<p class="fine" data-testid="totals-ok">Cross-check: the offer's stated ${what} of ${money(t.stated)} matches the figures (${calc}).</p>`
-      : `<p class="provisional" data-testid="totals-mismatch">Cross-check: the offer states a ${what} of ${money(t.stated)}, but ${calc}. Check which figure is right before relying on the result.</p>`;
-  }).join('');
+      : `<p class="provisional" data-testid="totals-mismatch">Cross-check: the offer states a ${what} of ${money(t.stated)}, but ${calc}. Fix the figures, or check the offer and tick below. Confirm stays off until you do.</p>`;
+  }).join('') + (rows.some((t) => !t.ok) ? `<label class="rv"><input type="checkbox" data-k="totalsAck" data-sig="${esc(totalsSig(rows))}"${o.input.totalsAck === totalsSig(rows) ? ' checked' : ''}> I checked the offer and the figures above are right</label>` : '');
 }
 
 function opts(list, sel) { return list.map(([v, l]) => `<option value="${v}"${v === sel ? ' selected' : ''}>${esc(l)}</option>`).join(''); }
@@ -195,7 +226,10 @@ function opts(list, sel) { return list.map(([v, l]) => `<option value="${v}"${v 
 function formFor(o) {
   const id = o.id, i = o.input, f = o.fields;
   const unsure = o.labelled.filter((s) => !s.accepted);
-  let h = `<div class="offer-form" data-offer="${id}"><h3>Offer ${id}</h3><div class="marked" aria-label="Offer ${id} text with numbers marked">${marked(o)}</div><p class="fine">AI confidence is not a guarantee of accuracy. Check the highlighted number against your original offer.</p>`;
+  let h = `<div class="offer-form" data-offer="${id}"><h3>Offer ${id}</h3>`;
+  if (o.stale) h += `<p class="provisional" data-testid="stale-${id}">The offer text was changed after it was read. Press Read again before relying on these figures.</p>`;
+  if (o.modelReady) h += `<p class="fine" data-testid="model-kept-${id}">The AI model is ready. Your answers and edits were kept; press Read again to label this offer with the model.</p>`;
+  h += `<div class="marked" aria-label="Offer ${id} text with numbers marked">${marked(o)}</div><p class="fine">AI confidence is not a guarantee of accuracy. Check the highlighted number against your original offer.</p>`;
   h += guide(o);
   if (unsure.length) {
     h += `<div class="questions"><h3>Please check ${unsure.length === 1 ? 'one number' : `${unsure.length} numbers`}</h3>`;
@@ -252,6 +286,7 @@ function formFor(o) {
         if (c.basis === 'dollar') h += `<div><label for="cd${id}-${n}">Dollar amount ($)</label><input id="cd${id}-${n}" data-c="${n}" data-ck="dollarAmount" type="number" min="0" step="0.01" value="${c.dollarAmount ?? ''}"></div>`;
       } else h += `<div><label for="ca${id}-${n}">Amount ($)</label><input id="ca${id}-${n}" data-c="${n}" data-ck="amount" type="number" min="0" step="0.01" value="${c.amount ?? ''}"></div>`;
       h += `<div><label for="ck${id}-${n}">Category</label><select id="ck${id}-${n}" data-c="${n}" data-ck="kind">${opts(Object.entries(CHARGE_RULES).map(([k, r]) => [k, r.label]), c.kind)}</select></div>`;
+      h += `<div><label for="cs${id}-${n}">How it is paid</label><select id="cs${id}-${n}" data-c="${n}" data-ck="settlement">${opts(SETTLEMENTS, c.settlement || 'unknown')}</select></div>`;
       h += `<div><label for="ct${id}-${n}">When paid</label><select id="ct${id}-${n}" data-c="${n}" data-ck="timing">${opts([['upfront', 'Up front'], ['per_payment', 'With each payment']], c.timing)}</select></div>`;
       if (c.kind === 'addon' && c.amountType !== 'percentage') h += `<div><label for="cr${id}-${n}">Required to get the loan?</label><select id="cr${id}-${n}" data-c="${n}" data-ck="required">${opts([['', 'Not sure'], ['yes', 'Yes'], ['no', 'No']], c.required == null ? '' : c.required ? 'yes' : 'no')}</select></div>`;
       h += `<div><button type="button" class="ghost small" data-remove-charge="${n}" aria-label="Remove charge ${n + 1}${c.name ? `, ${esc(c.name)}` : ''}">Remove</button></div>`;
@@ -280,9 +315,10 @@ $('#forms').addEventListener('click', (e) => {
   const rem = e.target.closest('[data-remove-charge]');
   if (add || rem) {
     const o = state.offers[(add || rem).closest('[data-offer]').dataset.offer];
+    o.touched = true;
     o.input.confirmed = false;
     if (add) {
-      const c = { kind: 'fee', amount: null, timing: 'upfront', required: null, name: 'Missed charge', manual: true };
+      const c = { kind: 'fee', amount: null, timing: 'upfront', required: null, name: 'Missed charge', manual: true, settlement: 'unknown', mid: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` };
       (o.manual = o.manual || []).push(c);
       o.input.charges.push(c);
     } else {
@@ -301,6 +337,7 @@ $('#forms').addEventListener('click', (e) => {
   const pick = e.target.closest('[data-pick]');
   if (pick) {
     const o = state.offers[pick.dataset.offerId];
+    o.touched = true;
     o.answers[pick.dataset.pick] = pick.dataset.role;
     deriveFields(o);
     renderForms();
@@ -327,7 +364,10 @@ $('#forms').addEventListener('change', (e) => {
   const el = e.target, box = el.closest('[data-offer]');
   if (!box) return;
   const o = state.offers[box.dataset.offer];
+  o.touched = true;
+  if (el.dataset.review) { markReviewed(o, el.dataset.review, el.checked); if (!el.checked) o.input.confirmed = false; recompute(); return; }
   o.input.confirmed = false;
+  if (el.dataset.k === 'totalsAck') { o.input.totalsAck = el.checked ? el.dataset.sig : null; recompute(); return; }
   if (el.dataset.q) { if (el.value) { o.answers[el.dataset.q] = el.value; deriveFields(o); renderForms(); recompute(); $(`[data-offer="${o.id}"] select, [data-offer="${o.id}"] input`)?.focus(); } return; }
   if (el.dataset.conflict) {
     const k = el.dataset.conflict;
@@ -341,13 +381,16 @@ $('#forms').addEventListener('change', (e) => {
     const k = el.dataset.k;
     o.input[k] = k === 'assumeNew' ? el.value === 'yes' : k === 'shapeOk' ? (el.value === '' ? null : el.value === 'yes') : ['frequency', 'product', 'fundingStart'].includes(k) ? el.value || null : el.value === '' ? null : Number(el.value);
     if (o.fields[k] && typeof o.input[k] === 'number' && o.fields[k].value !== o.input[k]) o.fields[k] = { typed: true };
+    if (['advance', 'payment', 'count', 'termDays', 'frequency', 'product'].includes(k)) (o.typed = o.typed || {})[k] = true;
     if (k === 'frequency' || k === 'product') { renderForms(); $(`#${k}${o.id}`).focus(); }
   }
   if (el.dataset.cond) o.input.conditions[el.dataset.cond] = el.value === '' ? null : el.value === 'yes';
   if (el.dataset.c) {
     const c = o.input.charges[+el.dataset.c], k = el.dataset.ck;
+    if (k === 'kind' && !el.value) return;
+    if (k === 'kind') c.categoryConfirmed = true;
     c[k] = k === 'amount' || k === 'dollarAmount' ? (el.value === '' ? null : Number(el.value)) : k === 'required' ? (el.value === '' ? null : el.value === 'yes') : el.value;
-    if (k === 'kind' || k === 'basis' || k === 'required') { const fid = el.id; renderForms(); $(`#${fid}`)?.focus(); }
+    if (k === 'kind' || k === 'basis' || k === 'required' || k === 'settlement') { const fid = el.id; renderForms(); $(`#${fid}`)?.focus(); }
   }
   recompute();
 });
@@ -379,6 +422,9 @@ function syncConfirmUi(o) {
   else p.removeAttribute('data-testid');
   const tot = box.querySelector(`#totals${o.id}`);
   if (tot) tot.innerHTML = totalsHtml(o);
+  // A changed value clears its own tick.
+  const items = reviewItems(o);
+  box.querySelectorAll('[data-review]').forEach((cb) => { const it = items.find((x) => x.key === cb.dataset.review); cb.checked = !!it && isReviewed(o, it); });
   const extra = validateInput(o.input || {}).filter((e) => !ui.blockers.includes(e));
   let err = box.querySelector(`[data-testid="input-errors-${o.id}"]`);
   if (extra.length) {
@@ -413,9 +459,11 @@ function resultCard(o) {
   if (r.charges.unusableDeposit) plain += ` ${money(r.charges.unusableDeposit)} is held back as a deposit you cannot use during the loan.`;
   const rangeTxt = r.grid.min != null ? `${r.fmt(r.grid.min)} to ${r.fmt(r.grid.max)} across ${r.grid.count.toLocaleString('en-CA')} tested scenarios` : '';
   const status = r.provisional
-    ? `<p class="provisional" data-testid="status-${o.id}">Provisional result. Confirm the amount advanced, the payments and the dates above, after any open number questions or conflicts have been answered, before treating this as a final reading.</p>`
-    : `<p class="fine confirmed" data-testid="status-${o.id}">The amount advanced, payments and dates you entered have been confirmed.</p>`;
-  let h = `<article class="offer-result" aria-labelledby="res${o.id}"><h3 id="res${o.id}">Offer ${o.id}</h3>${status}<p class="plain">${plain}</p>`;
+    ? `<p class="provisional" data-testid="status-${o.id}">Provisional result. Check each value against your offer, answer any open questions, and confirm before treating this as a final reading.</p>`
+    : `<p class="fine confirmed" data-testid="status-${o.id}">You checked each figure against your offer and confirmed them.</p>`;
+  const stale = o.stale ? `<p class="provisional" data-testid="stale-result-${o.id}">The offer text was changed after it was read. These figures belong to the earlier text until you press Read again.</p>` : '';
+  if (r.charges.contingent?.length) plain += ` Not counted, because they only apply if something goes wrong: ${esc(r.charges.contingent.map((c) => `${c.name || 'charge'} ${money(c.amount)}`).join(', '))}.`;
+  let h = `<article class="offer-result" aria-labelledby="res${o.id}"><h3 id="res${o.id}">Offer ${o.id}</h3>${stale}${status}<p class="plain">${plain}</p>`;
   h += summaryStrip(r, tog) + aprScale(r) + `<div class="figures">`;
   const payday14 = r.legal.test === 'payday14';
   h += `<div class="figure${above && !payday14 ? ' alert' : ''}"><h3>${payday14 ? 'Informational APR estimate' : 'Statutory APR estimate'}</h3>${payday14 ? '<p class="fine">For this payday loan the $14 per $100 cost test below is the rule that applies, not the 35% line. The APR is shown for information only.</p>' : ''}<p class="big" data-testid="apr-${o.id}">${r.point.out.aprs.map(r.fmt).join(' / ') || 'no rate'}${r.point.in ? ` to ${r.point.in.aprs.map(r.fmt).join(' / ')}` : ''}</p>`;
@@ -496,6 +544,19 @@ function renderResults() {
 }
 
 // ---------- wiring ----------
+// Editing the pasted text after reading makes the result stale until the text is read again.
+for (const id of ['A', 'B']) {
+  $(`#text${id}`).addEventListener('input', () => {
+    const o = state.offers[id];
+    if (!o) return;
+    const stale = $(`#text${id}`).value.trim() !== o.text;
+    if (stale === !!o.stale) return;
+    o.stale = stale;
+    if (stale) o.input.confirmed = false;
+    renderForms();
+    recompute();
+  });
+}
 $('#readA').addEventListener('click', () => read('A'));
 $('#readB').addEventListener('click', () => read('B'));
 document.querySelectorAll('[data-sample]').forEach((b) => b.addEventListener('click', () => { const id = b.dataset.sample; $(`#text${id}`).value = SAMPLES[id]; read(id); }));

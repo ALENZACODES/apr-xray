@@ -44,8 +44,17 @@ export const CHARGE_RULES = {
 
 /**
  * Turn a confirmed offer into the cash flows for the APR estimate and the all-in figures.
- * offer: {advance, payment, count, frequency, charges: [{kind, amount, timing: 'upfront'|'per_payment', required: true|false|null}]}
- * Returns {aprOffer, toggles, cashReceived, totalRepaid, allInCost, unusableDeposit, lines}
+ * offer: {advance, payment, count, frequency, charges: [{kind, amount, timing: 'upfront'|'per_payment', required: true|false|null,
+ *   settlement: 'deducted_from_advance'|'paid_separately'|'included_in_payments'|'financed_into_principal'|'contingent'|'unknown'}]}
+ * Settlement decides where a charge goes, so it is never counted twice:
+ *  - contingent: only charged if something goes wrong; left out of the scheduled cash flows and listed separately.
+ *  - included_in_payments: already inside the stated payment; not added again. A per-payment charge that the APR
+ *    leaves out (lender's-risk insurance, an optional add-on) is taken back out of the payment counted for the APR.
+ *  - deducted_from_advance, paid_separately and unknown: up-front charges reduce the credit advanced and per-payment
+ *    charges are added to each payment. Unknown is the app's working assumption and keeps the result provisional.
+ *  - financed_into_principal is refused before this point (see validateInput): the stated advance and payments
+ *    cannot show whether the fee is already in them.
+ * Returns {aprOffer, toggles, cashReceived, totalRepaid, allInCost, unusableDeposit, lines, contingent}
  */
 export function applyCharges(offer) {
   let received = offer.advance;
@@ -55,11 +64,22 @@ export function applyCharges(offer) {
   let deposit = 0;
   const toggles = [];
   const lines = [];
+  const contingent = [];
   for (const c of offer.charges || []) {
     const rule = CHARGE_RULES[c.kind];
     if (!rule) throw new Error(`unknown charge kind ${c.kind}`);
     const per = c.timing === 'per_payment';
+    if (c.settlement === 'contingent') { contingent.push(c); lines.push({ c, placement: 'Only charged if something goes wrong (for example a missed or returned payment), so it is not part of the scheduled cost' }); continue; }
     if (rule.apr === 'netted') { deposit += c.amount; received -= c.amount; lines.push({ c, placement: 'Subtracted from the credit advanced; not usable during the loan' }); continue; }
+    if (c.settlement === 'included_in_payments') {
+      if (!per) { lines.push({ c, placement: 'Already included in the payments, so it is not added again' }); continue; }
+      if (rule.apr === 'interest' || (rule.apr === 'depends' && c.required === true)) { lines.push({ c, placement: 'Already included in each payment and counted as interest' }); continue; }
+      if (rule.apr === 'excluded' || (rule.apr === 'depends' && c.required === false)) { aprPayment -= c.amount; lines.push({ c, placement: 'Already included in each payment; taken back out of the payment counted for the APR' }); continue; }
+      aprPayment -= c.amount;
+      toggles.push({ name: c.name || rule.label, perPayment: c.amount, included: true });
+      lines.push({ c, placement: 'Already included in each payment; unclassified, so the estimate is shown with it in and out' });
+      continue;
+    }
     if (per) paidPayment += c.taken === false ? 0 : c.amount; else upfrontPaid += c.amount;
     if (rule.apr === 'interest') {
       if (per) aprPayment += c.amount; else received -= c.amount;
@@ -84,5 +104,6 @@ export function applyCharges(offer) {
     allInCost: totalRepaid - cashInHand - deposit,
     unusableDeposit: deposit,
     lines,
+    contingent,
   };
 }

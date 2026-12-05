@@ -1,9 +1,47 @@
 // What must be resolved before a result can be marked confirmed.
 import { validateInput } from './compute.js';
+import { checkStatedTotals } from './extract.js';
+import { categoryChangesApr } from '../reader/hybrid.js';
+
+/** A stable key for a charge: its place in the offer text, or the id given to a charge the user added. */
+export const chargeKey = (c, n) => (c.span ? `c${c.span.start}` : c.mid ? `m${c.mid}` : `n${n}`);
+
+/**
+ * The values a person checks against the original offer, one at a time. Each carries a signature of its current
+ * value: a tick is stored with the signature it was given for, so changing the value clears the tick by itself.
+ */
+export function reviewItems(offer) {
+  const i = offer?.input || {};
+  const items = [];
+  if (i.advance != null && i.advance !== '') items.push({ key: 'advance', label: 'the amount borrowed', sig: String(i.advance) });
+  if ((i.payment != null && i.payment !== '') || (i.count != null && i.count !== '')) {
+    items.push({ key: 'schedule', label: 'the payment schedule', sig: [i.count, i.payment, i.frequency, i.frequency === 'single' ? i.termDays : ''].join('|') });
+  }
+  (i.charges || []).forEach((c, n) => {
+    items.push({ key: chargeKey(c, n), label: `the ${c.name || 'charge'}`, sig: JSON.stringify([c.amountType, c.amount, c.percent, c.basis, c.dollarAmount, c.kind, c.timing, c.settlement, c.required]) });
+  });
+  return items;
+}
+export const isReviewed = (offer, item) => offer?.reviewed?.[item.key] === item.sig;
+export function markReviewed(offer, key, on = true) {
+  const item = reviewItems(offer).find((x) => x.key === key);
+  offer.reviewed = offer.reviewed || {};
+  if (!item || !on) delete offer.reviewed[key];
+  else offer.reviewed[key] = item.sig;
+}
+export function markAllReviewed(offer) {
+  for (const it of reviewItems(offer)) markReviewed(offer, it.key);
+  return offer;
+}
+/** Signature of the stated-total check, so an acknowledgement only covers the difference the user actually saw. */
+export function totalsSig(rows) {
+  return JSON.stringify(rows.filter((t) => !t.ok).map((t) => [t.kind, t.stated, t.calculated]));
+}
 
 export function confirmationBlockers(offer) {
   const blockers = [];
   const input = offer?.input || {};
+  if (offer?.stale) blockers.push('The offer text was changed after it was read. Read it again');
   const unsure = (offer?.labelled || []).filter((s) => !s.accepted);
   if (unsure.length) {
     blockers.push(unsure.length === 1 ? 'One number still needs a label' : `${unsure.length} numbers still need a label`);
@@ -16,7 +54,10 @@ export function confirmationBlockers(offer) {
     }
   }
   for (const c of input.charges || []) {
+    const name = c.name || 'charge';
     if (c.amountType === 'percentage' && (!c.basis || c.basis === 'unknown')) blockers.push(`Say what the ${c.percent}% ${c.name || 'charge'} is a percentage of`);
+    if (!c.settlement || c.settlement === 'unknown') blockers.push(`Say how the ${name} is paid: taken off the advance, paid on top, already in the payments, or only if something goes wrong`);
+    if (c.categoryReview && !c.categoryConfirmed && (c.categoryOptions || []).length > 1 && categoryChangesApr(c.categoryOptions[0], c.categoryOptions[1])) blockers.push(`Choose the category of the ${name}: the readers disagree and the choice changes the APR`);
   }
   if (input.unsupported?.length && input.shapeOk !== true) blockers.push('Answer the loan-shape question');
   for (const err of validateInput(input)) blockers.push(err);
@@ -28,6 +69,12 @@ export function confirmationBlockers(offer) {
     blockers.push('Enter the days until the payment is due');
   }
   if (!input.fundingStart) blockers.push('Enter the funding date');
+  // A stated total that does not match the entered figures blocks confirmation until it is fixed or acknowledged.
+  const totals = checkStatedTotals(input, offer?.fields?.stated || {});
+  if (totals.some((t) => !t.ok) && input.totalsAck !== totalsSig(totals)) {
+    blockers.push("Resolve the difference with the offer's stated total, or tick that you checked it against the offer");
+  }
+  for (const it of reviewItems(offer)) if (!isReviewed(offer, it)) blockers.push(`Tick that you checked ${it.label} against your offer`);
   return [...new Set(blockers)];
 }
 
@@ -43,8 +90,8 @@ export function confirmButtonState(offer) {
     blockText: blockers.length
       ? `The result stays provisional until these are resolved: ${blockers.join('; ')}.`
       : confirmed
-        ? 'The amount advanced, the payments and the dates you entered have been confirmed. This is not a per-field legal certification.'
-        : 'The result stays provisional until you confirm the amount advanced, the payments and the dates, after any open number questions or conflicts have been answered.',
+        ? 'You checked each figure against your offer and confirmed them. This is not a legal certification.'
+        : 'Every figure has been checked against your offer. Confirm to mark the result as confirmed.',
   };
 }
 

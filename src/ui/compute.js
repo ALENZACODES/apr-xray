@@ -59,13 +59,18 @@ export function validateInput(input = {}) {
   let upfront = 0;
   for (const raw of input.charges || []) {
     const name = raw.name ? ` (${raw.name})` : '';
+    if (raw.settlement === 'financed_into_principal') {
+      errors.push(`Insufficient information: the ${raw.name || 'charge'} is added to the loan balance, and the figures entered cannot show whether the payments already cover it. Enter the payments the lender quotes with the fee included and mark the fee as already included in the payments`);
+      continue;
+    }
+    if (raw.settlement === 'contingent') continue;
     if (raw.amountType === 'percentage') {
       if (!(raw.percent >= 0 && raw.percent <= 100)) { errors.push(`A percentage charge must be between 0% and 100%${name}`); continue; }
       if (!raw.basis || raw.basis === 'unknown') { errors.push(`Say what the ${raw.percent}% charge is a percentage of${name}`); continue; }
       if (raw.basis === 'dollar' && !(raw.dollarAmount >= 0)) { errors.push(`Enter the dollar amount of the ${raw.percent}% charge${name}`); continue; }
     }
     const c = resolveCharge(raw, input);
-    if (c.timing !== 'per_payment' && c.amount > 0) upfront += c.amount;
+    if (c.timing !== 'per_payment' && c.amount > 0 && c.settlement !== 'included_in_payments') upfront += c.amount;
     if (c.amount == null || c.amount === '' || (typeof c.amount === 'number' && Number.isNaN(c.amount))) {
       errors.push(`Enter an amount for each charge${name}`);
     } else if (!num(c.amount) || c.amount < 0) {

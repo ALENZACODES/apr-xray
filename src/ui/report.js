@@ -4,6 +4,10 @@ import { money } from './compute.js';
 import { ROLE_LABEL } from '../reader/roles.js';
 import { CHARGE_RULES } from '../legal/charges.js';
 import { REVIEW_STATUS } from '../legal/sources.js';
+import { SETTLEMENTS } from './extract.js';
+import { reviewItems, isReviewed, chargeKey } from './confirm.js';
+
+const SETTLE = Object.fromEntries(SETTLEMENTS);
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -20,19 +24,21 @@ export function buildReport(offers, { mask = true, includeText = false, date = n
     h += `<p><strong>Funding assumptions:</strong> headline figures use days divided by 365 with funding on ${esc(o.input.fundingStart)}${o.input.frequency === 'single' ? ` and one payment ${esc(String(o.input.termDays))} days later` : ''}. The range also tests ${o.input.frequency === 'single' ? 'actual/actual' : 'equal periods and actual/actual'} and every funding date for the next 365 days.</p>`;
     if (includeText) h += `<p><strong>Offer text${mask ? ' (personal details the masker recognized are hidden)' : ' (included as entered)'}:</strong> ${esc(m(o.text))}</p>`;
     else h += `<p>Offer text was left out of this report.</p>`;
-    h += `<table><thead><tr><th>Field</th><th>Value</th><th>Where it came from</th></tr></thead><tbody>`;
+    const items = reviewItems(o);
+    const checked = (key) => { const it = items.find((x) => x.key === key); return it ? (isReviewed(o, it) ? 'Yes' : 'No') : 'n/a'; };
+    h += `<table><thead><tr><th>Field</th><th>Value</th><th>Where it came from</th><th>Checked against the offer</th></tr></thead><tbody>`;
     for (const [k, label] of [['advance', ROLE_LABEL.advance], ['payment', ROLE_LABEL.payment], ['count', ROLE_LABEL.count], ['frequency', 'Frequency']]) {
       const f = o.fields[k];
       const src = f?.span ? `"${esc(m(f.span.text))}" at character ${f.span.start}${f.derivedFrom ? `, calculated from ${esc(f.derivedFrom)}` : ''}${f.span.confirmed ? ', confirmed by the user' : f.span.source === 'structured' ? ", matched the offer's wording" : f.span.source === 'agree' ? `, AI model and keyword rules agree (AI confidence score ${(f.span.confidence * 100).toFixed(0)}%)` : f.span.source === 'model' ? `, AI confidence score ${(f.span.confidence * 100).toFixed(0)}%` : ', keyword rules'}` : f?.typed ? 'Typed by the user' : 'Read from wording';
-      h += `<tr><td>${esc(label)}</td><td>${esc(k === 'frequency' ? o.input.frequency : k === 'count' ? o.input[k] : money(o.input[k]))}</td><td>${src}</td></tr>`;
+      h += `<tr><td>${esc(label)}</td><td>${esc(k === 'frequency' ? o.input.frequency : k === 'count' ? o.input[k] : money(o.input[k]))}</td><td>${src}</td><td>${checked(k === 'advance' ? 'advance' : 'schedule')}</td></tr>`;
     }
     h += `</tbody></table>`;
     if (r.charges.lines.length) {
-      h += `<table><thead><tr><th>Charge</th><th>Amount</th><th>Category</th><th>Placement</th><th>Basis</th></tr></thead><tbody>`;
+      h += `<table><thead><tr><th>Charge</th><th>Amount</th><th>Category</th><th>How it is paid</th><th>Placement</th><th>Checked against the offer</th><th>Basis</th></tr></thead><tbody>`;
       for (const l of r.charges.lines) {
         const rule = CHARGE_RULES[l.c.kind];
         const treat = l.c.kind === 'addon' ? (l.c.required === true ? ' Marked required by the user.' : l.c.required === false ? ' Marked optional by the user.' : ' Not known whether required.') : '';
-        h += `<tr><td>${esc(m(l.c.name || ''))}${l.c.manual ? ' (added by the user)' : ''}</td><td>${money(l.c.amount)}${l.c.timing === 'per_payment' ? ' per payment' : ' up front'}${l.c.amountType === 'percentage' ? ` (stated as ${l.c.percent}%; the user said it is charged on ${l.c.basis === 'advance' ? 'the amount borrowed' : l.c.basis === 'payment' ? 'each payment' : 'a dollar amount they entered'})` : ''}</td><td>${esc(rule.label)}</td><td>${esc(l.placement)}.${treat}</td><td>${esc(rule.why)} <a href="${rule.source.url}">${esc(rule.source.title)}</a></td></tr>`;
+        h += `<tr><td>${esc(m(l.c.name || ''))}${l.c.manual ? ' (added by the user)' : ''}</td><td>${money(l.c.amount)}${l.c.timing === 'per_payment' ? ' per payment' : ' up front'}${l.c.amountType === 'percentage' ? ` (stated as ${l.c.percent}%; the user said it is charged on ${l.c.basis === 'advance' ? 'the amount borrowed' : l.c.basis === 'payment' ? 'each payment' : 'a dollar amount they entered'})` : ''}</td><td>${esc(rule.label)}</td><td>${esc(SETTLE[l.c.settlement || 'unknown'] || 'Not sure yet')}${!l.c.settlement || l.c.settlement === 'unknown' ? ' (the estimate assumes up-front charges are taken off the advance and per-payment charges are added to each payment)' : ''}</td><td>${esc(l.placement)}.${treat}</td><td>${checked(chargeKey(l.c, (o.input.charges || []).indexOf(l.c)))}</td><td>${esc(rule.why)} <a href="${rule.source.url}">${esc(rule.source.title)}</a></td></tr>`;
       }
       h += `</tbody></table>`;
     }

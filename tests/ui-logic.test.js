@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { findNumbers } from '../src/reader/find.js';
 import { extractFields } from '../src/ui/extract.js';
 import { compute, validateInput } from '../src/ui/compute.js';
-import { confirmationBlockers, confirmButtonState, tryConfirm } from '../src/ui/confirm.js';
+import { confirmationBlockers, confirmButtonState, tryConfirm, markAllReviewed } from '../src/ui/confirm.js';
 import { paymentForApr, LIMIT } from '../src/engine/apr.js';
 import { maskPersonal, redactionPreview } from '../src/ui/mask.js';
 import { buildReport } from '../src/ui/report.js';
@@ -200,6 +200,9 @@ test('confirmation stays off while a number question or conflict is open', () =>
     fields: { conflicts: [] },
     input: { ...input },
   };
+  // Every figure must also be ticked as checked against the offer.
+  assert.equal(tryConfirm(ready).confirmed, false);
+  markAllReviewed(ready);
   const ok = tryConfirm(ready);
   assert.equal(ok.confirmed, true);
   assert.equal(ready.input.confirmed, true);
@@ -232,6 +235,7 @@ test('resolving a conflict or fixing an invalid field clears confirmation blocke
   assert.match(before.blockers.join(' '), /advance figure/i);
   assert.match(before.blockText, /advance figure/i);
   conflict.input.advance = 500;
+  markAllReviewed(conflict);
   const afterConflict = confirmButtonState(conflict);
   assert.equal(afterConflict.disabled, false);
   assert.deepEqual(afterConflict.blockers, []);
@@ -247,6 +251,7 @@ test('resolving a conflict or fixing an invalid field clears confirmation blocke
   assert.match(bad.blockers.join(' '), /whole number/);
   assert.match(bad.blockText, /whole number/);
   invalid.input.count = 1;
+  markAllReviewed(invalid);
   const fixed = confirmButtonState(invalid);
   assert.equal(fixed.disabled, false);
   assert.deepEqual(fixed.blockers, []);

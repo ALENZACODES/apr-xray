@@ -47,6 +47,31 @@ export function unsupportedShapes(text) {
   return UNSUPPORTED.filter(([re]) => re.test(text)).map(([, why]) => why);
 }
 
+// How a charge is settled. This decides whether it is added to the cash flows, already inside them, or not
+// part of the scheduled cost at all.
+export const SETTLEMENTS = [
+  ['unknown', 'Not sure yet'],
+  ['deducted_from_advance', 'Taken off the amount advanced'],
+  ['paid_separately', 'Paid on top (separately or added to each payment)'],
+  ['included_in_payments', 'Already included in the payments'],
+  ['financed_into_principal', 'Added to the loan balance'],
+  ['contingent', 'Only if something goes wrong (for example a missed payment)'],
+];
+
+/** The settlement the offer's own words state for a charge, or 'unknown'. Reads only the charge's own sentence. */
+export function settlementOf(text, s, perPayment) {
+  const a = Math.max(0, text.lastIndexOf('. ', s.start - 1) + 1);
+  const bEnd = text.indexOf('. ', s.end);
+  const sent = text.slice(a, bEnd < 0 ? text.length : bEnd + 1).toLowerCase();
+  if (s.semantic === 'contingent_charge' || s.meta?.semantic === 'contingent_charge') return 'contingent';
+  if (/\b(?:nsf|non-?sufficient|returned payment|dishonou?red|late (?:payment )?fee|default fee|deferral fee)\b/.test(sent)) return 'contingent';
+  if (/\b(?:financed|added to (?:the|your) (?:loan|balance|principal)|rolled into)\b/.test(sent)) return 'financed_into_principal';
+  if (/\b(?:included in (?:the |your |each )?(?:monthly |weekly |bi-?weekly )?(?:payments?|instal\w*)|(?:payments?|instal\w*)\b[^.]{0,25}\binclud(?:e|es|ing))\b/.test(sent)) return 'included_in_payments';
+  if (/\b(?:deduct\w*|withheld|taken off|subtracted|held back|out of (?:the|your) (?:loan|advance)|from (?:the|your) (?:loan proceeds|advance))\b/.test(sent)) return 'deducted_from_advance';
+  if (/\b(?:paid separately|on top of|in addition to|plus|payable at signing|due at signing)\b/.test(sent)) return 'paid_separately';
+  return 'unknown';
+}
+
 /** Totals the offer states (repayment, cost of borrowing). Kept as cross-checks, never used as inputs. */
 function statedTotals(spans) {
   const out = {};
@@ -76,7 +101,8 @@ export function resolveCharge(c, input = {}) {
 export function checkStatedTotals(input = {}, stated = {}) {
   const out = [];
   if (!(input.payment > 0) || !(input.count > 0)) return out;
-  const charges = (input.charges || []).map((c) => resolveCharge(c, input));
+  // Contingent charges are not part of the scheduled cost; charges already inside the payments are not added again.
+  const charges = (input.charges || []).map((c) => resolveCharge(c, input)).filter((c) => c.settlement !== 'contingent' && c.settlement !== 'included_in_payments');
   const perPay = charges.filter((c) => c.timing === 'per_payment' && c.amount > 0).reduce((a, c) => a + c.amount, 0);
   const base = input.payment * input.count;
   const withPer = (input.payment + perPay) * input.count;
@@ -95,7 +121,7 @@ export function checkStatedTotals(input = {}, stated = {}) {
 }
 
 export function extractFields(text, spans) {
-  const f = { advance: null, payment: null, count: null, frequency: findFrequency(text), termDays: null, rate: null, charges: [], derived: [], conflicts: [], stated: {}, unsupported: [] };
+  const f = { advance: null, payment: null, count: null, frequency: findFrequency(text), termDays: null, rate: null, charges: [], contingent: [], included: [], derived: [], conflicts: [], stated: {}, unsupported: [] };
   for (const role of ['advance', 'payment', 'count', 'rate']) {
     const clash = conflicted(spans, role);
     if (clash) f.conflicts.push(clash);
@@ -125,12 +151,27 @@ export function extractFields(text, spans) {
   // A single repayment after a number of days is the payday shape.
   if (!f.count && f.termDays && f.payment && !f.frequency) { f.frequency = 'single'; f.count = { value: 1, span: f.termDays.span, derivedFrom: `one payment after ${f.termDays.value} days` }; }
   for (const s of spans) {
+    // Kept apart from the scheduled cost: charges that only apply if something goes wrong, and a "fee" the
+    // offer's own arithmetic shows is already inside the stated repayment.
+    if (s.role === 'other' && s.kind === 'money' && (s.semantic === 'contingent_charge' || s.meta?.semantic === 'contingent_charge')) {
+      f.contingent.push({ name: chargeName(text, s), amount: s.value, span: s });
+      continue;
+    }
+    if (s.role === 'other' && s.meta?.includedIn) {
+      f.included.push({ name: chargeName(text, s), amount: s.value, inside: s.meta.includedIn, span: s });
+      continue;
+    }
     if (!s.accepted || (s.role !== 'fee' && s.role !== 'addon')) continue;
     const after = text.slice(s.end, s.end + 25);
     const perPayment = PER_RE.test(after) || (s.role === 'addon' && !/deduct|up front|upfront|at signing|withheld|taken off/i.test(text.slice(s.start - 40, s.end + 40)));
     const pct = s.kind === 'percent';
+    // When the two readers disagree on a category that changes the APR, the charge waits for the user's choice.
+    const categoryReview = !!s.charge && s.chargeAccepted === false;
     f.charges.push({
       kind: s.charge && s.chargeAccepted !== false ? s.charge : s.role === 'fee' ? 'fee' : 'addon',
+      categoryReview,
+      categoryOptions: categoryReview ? [...new Set([s.chargeReadings?.model, s.chargeReadings?.rules].filter(Boolean))] : null,
+      settlement: settlementOf(text, s, perPayment),
       // A percentage fee is never turned into dollars by itself: 1.99% is not $1.99.
       amountType: pct ? 'percentage' : 'dollar',
       percent: pct ? s.value : null,

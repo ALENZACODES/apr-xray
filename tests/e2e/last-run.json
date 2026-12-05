@@ -1,6 +1,6 @@
 {
- "base": "https://alenza.dev/apr-xray/",
- "date": "2026-12-05T18:51:12.755Z",
+ "base": "http://127.0.0.1:9466/",
+ "date": "2026-12-05T19:37:57.727Z",
  "results": [
   {
    "name": "page loads",
@@ -20,7 +20,7 @@
   {
    "name": "model loads from the site itself",
    "ok": true,
-   "detail": "3757 ms to ready"
+   "detail": "1655 ms to ready"
   },
   {
    "name": "browser embedding matches the training embedding",
@@ -30,12 +30,17 @@
   {
    "name": "Offer A is provisional until confirmed",
    "ok": true,
-   "detail": "Provisional result. Confirm the amount advanced, the payments and the dates above, after any open number questions or conflicts have been answered, before treating this as a final reading."
+   "detail": "Provisional result. Check each value against your offer, answer any open questions, and confirm before treating this as a final reading."
   },
   {
    "name": "confirm is refused while a number question is open",
    "ok": true,
-   "detail": "{\"confirmed\":false,\"blockers\":[\"One number still needs a label\"],\"provisional\":true}"
+   "detail": "{\"confirmed\":false,\"blockers\":[\"One number still needs a label\",\"Say how the Loan Protection Plan is paid: taken off the advance, paid on top, already in the payments, or only if something goes wrong\",\"Tick that you checked the amount borrowed against your offer\",\"Tick that you checked the payment schedule against your offer\",\"Tick that you checked the Loan Protection Plan against your offer\"],\"provisional\":true}"
+  },
+  {
+   "name": "confirm stays off until each value is checked against the offer and the plan settlement is answered",
+   "ok": true,
+   "detail": "{\"disabled\":true,\"blockers\":[\"Say how the Loan Protection Plan is paid: taken off the advance, paid on top, already in the payments, or only if something goes wrong\",\"Tick that you checked the amount borrowed against your offer\",\"Tick that you checked the payment schedule against your offer\",\"Tick that you checked the Loan Protection Plan against your offer\"]}"
   },
   {
    "name": "Offer A marked confirmed after review",
@@ -96,6 +101,31 @@
    "name": "removing the charge restores 47.58% to 52.42% and needs a new confirmation",
    "ok": true,
    "detail": "{\"apr\":\"47.58% to 52.42%\",\"confirmed\":false,\"n\":1}"
+  },
+  {
+   "name": "changing a checked value clears its tick and the confirmation",
+   "ok": true,
+   "detail": "{\"tick\":false,\"confirmed\":false,\"status\":\"Provisional result. Check each value against your offer, answer any open questions, and confirm before treating this as a final reading.\"}"
+  },
+  {
+   "name": "a typed value is kept when another label is corrected",
+   "ok": true,
+   "detail": "3100"
+  },
+  {
+   "name": "editing the offer text marks the result stale and turns Confirm off",
+   "ok": true,
+   "detail": "{\"banner\":true,\"result\":true,\"disabled\":true,\"confirmed\":false}"
+  },
+  {
+   "name": "restoring the read text clears the stale warning",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "Offer B: \"$99 set-up fee deducted\" is read as taken off the advance",
+   "ok": true,
+   "detail": "deducted_from_advance"
   },
   {
    "name": "Offer B: $99 fee read as an up-front fee",
@@ -180,17 +210,32 @@
   {
    "name": "fractional payment count shows an error and no verdict",
    "ok": true,
-   "detail": "{\"ready\":false,\"errors\":[\"Number of payments must be a whole number greater than zero\",\"A single-payment schedule must have exactly one payment\"],\"status\":\"This offer cannot be scored until the inputs are fixed: Number of payments must be a whole number greater than zero; A single-payment schedule must have exactly one payment.\",\"confirmed\":false,\"disabled\":true,\"block\":\"The result stays provisional until these are resolved: Number of payments must be a whole number greater than zero; A single-payment schedule must have exactly one payment.\"}"
+   "detail": "{\"ready\":false,\"errors\":[\"Number of payments must be a whole number greater than zero\",\"A single-payment schedule must have exactly one payment\"],\"status\":\"This offer cannot be scored until the inputs are fixed: Number of payments must be a whole number greater than zero; A single-payment schedule must have exactly one payment.\",\"confirmed\":false,\"disabled\":true,\"block\":\"The result stays provisional until these are resolved: Number of payments must be a whole number greater than zero; A single-payment schedule must have exactly one payment; Tick that you checked the amount borrowed against your offer; Tick that you checked the payment schedule against your offer.\"}"
   },
   {
    "name": "confirm stays disabled while the payment count is invalid",
    "ok": true,
-   "detail": "{\"ready\":false,\"errors\":[\"Number of payments must be a whole number greater than zero\",\"A single-payment schedule must have exactly one payment\"],\"status\":\"This offer cannot be scored until the inputs are fixed: Number of payments must be a whole number greater than zero; A single-payment schedule must have exactly one payment.\",\"confirmed\":false,\"disabled\":true,\"block\":\"The result stays provisional until these are resolved: Number of payments must be a whole number greater than zero; A single-payment schedule must have exactly one payment.\"}"
+   "detail": "{\"ready\":false,\"errors\":[\"Number of payments must be a whole number greater than zero\",\"A single-payment schedule must have exactly one payment\"],\"status\":\"This offer cannot be scored until the inputs are fixed: Number of payments must be a whole number greater than zero; A single-payment schedule must have exactly one payment.\",\"confirmed\":false,\"disabled\":true,\"block\":\"The result stays provisional until these are resolved: Number of payments must be a whole number greater than zero; A single-payment schedule must have exactly one payment; Tick that you checked the amount borrowed against your offer; Tick that you checked the payment schedule against your offer.\"}"
   },
   {
-   "name": "confirm button and blockers refresh after the invalid count is corrected",
+   "name": "blockers refresh after the invalid count is corrected (only the schedule tick remains)",
    "ok": true,
-   "detail": "{\"disabled\":false,\"block\":\"The result stays provisional until you confirm the amount advanced, the payments and the dates, after any open number questions or conflicts have been answered.\",\"blockers\":[],\"ready\":true}"
+   "detail": "{\"disabled\":true,\"block\":\"The result stays provisional until these are resolved: Tick that you checked the amount borrowed against your offer; Tick that you checked the payment schedule against your offer.\",\"blockers\":[\"Tick that you checked the amount borrowed against your offer\",\"Tick that you checked the payment schedule against your offer\"],\"ready\":true}"
+  },
+  {
+   "name": "confirm turns on once the changed schedule is checked again",
+   "ok": true,
+   "detail": "{\"disabled\":false,\"blockers\":[]}"
+  },
+  {
+   "name": "a stated-total mismatch blocks confirmation",
+   "ok": true,
+   "detail": "{\"disabled\":true,\"blockers\":[\"Resolve the difference with the offer's stated total, or tick that you checked it against the offer\"]}"
+  },
+  {
+   "name": "ticking that the offer was checked releases the mismatch blocker",
+   "ok": true,
+   "detail": "{\"disabled\":false,\"blockers\":[]}"
   },
   {
    "name": "no console errors",
@@ -199,38 +244,38 @@
   }
  ],
  "requests": [
-  "https://alenza.dev/apr-xray/",
-  "https://alenza.dev/apr-xray/styles.css",
-  "https://alenza.dev/apr-xray/assets/icon.svg",
-  "https://alenza.dev/apr-xray/src/ui/app.js",
-  "https://alenza.dev/apr-xray/manifest.webmanifest",
-  "https://alenza.dev/apr-xray/src/reader/find.js",
-  "https://alenza.dev/apr-xray/src/reader/hybrid.js",
-  "https://alenza.dev/apr-xray/src/reader/roles.js",
-  "https://alenza.dev/apr-xray/src/legal/charges.js",
-  "https://alenza.dev/apr-xray/src/legal/path.js",
-  "https://alenza.dev/apr-xray/src/legal/sources.js",
-  "https://alenza.dev/apr-xray/src/ui/extract.js",
-  "https://alenza.dev/apr-xray/src/ui/compute.js",
-  "https://alenza.dev/apr-xray/src/ui/confirm.js",
-  "https://alenza.dev/apr-xray/src/ui/report.js",
-  "https://alenza.dev/apr-xray/src/ui/mask.js",
-  "https://alenza.dev/apr-xray/src/reader/rules.js",
-  "https://alenza.dev/apr-xray/src/reader/model.js",
-  "https://alenza.dev/apr-xray/src/engine/apr.js",
-  "https://alenza.dev/apr-xray/src/engine/dates.js",
-  "https://alenza.dev/apr-xray/src/engine/grid.js",
-  "https://alenza.dev/apr-xray/models/heads.json",
-  "https://alenza.dev/apr-xray/src/ui/embedder.js",
-  "https://alenza.dev/apr-xray/vendor/ort.wasm.min.mjs",
-  "https://alenza.dev/apr-xray/src/reader/tokenizer.js",
+  "http://127.0.0.1:9466/",
+  "http://127.0.0.1:9466/styles.css",
+  "http://127.0.0.1:9466/assets/icon.svg",
+  "http://127.0.0.1:9466/src/ui/app.js",
+  "http://127.0.0.1:9466/manifest.webmanifest",
+  "http://127.0.0.1:9466/src/reader/find.js",
+  "http://127.0.0.1:9466/src/reader/hybrid.js",
+  "http://127.0.0.1:9466/src/reader/roles.js",
+  "http://127.0.0.1:9466/src/legal/charges.js",
+  "http://127.0.0.1:9466/src/legal/path.js",
+  "http://127.0.0.1:9466/src/legal/sources.js",
+  "http://127.0.0.1:9466/src/ui/extract.js",
+  "http://127.0.0.1:9466/src/ui/compute.js",
+  "http://127.0.0.1:9466/src/ui/confirm.js",
+  "http://127.0.0.1:9466/src/ui/report.js",
+  "http://127.0.0.1:9466/src/ui/mask.js",
+  "http://127.0.0.1:9466/src/reader/rules.js",
+  "http://127.0.0.1:9466/src/reader/model.js",
+  "http://127.0.0.1:9466/src/engine/apr.js",
+  "http://127.0.0.1:9466/src/engine/grid.js",
+  "http://127.0.0.1:9466/src/engine/dates.js",
+  "http://127.0.0.1:9466/models/heads.json",
+  "http://127.0.0.1:9466/src/ui/embedder.js",
+  "http://127.0.0.1:9466/vendor/ort.wasm.min.mjs",
+  "http://127.0.0.1:9466/src/reader/tokenizer.js",
+  "http://127.0.0.1:9466/models/Xenova/all-MiniLM-L6-v2/tokenizer.json",
+  "http://127.0.0.1:9466/models/Xenova/all-MiniLM-L6-v2/onnx/model_quantized.onnx",
+  "http://127.0.0.1:9466/vendor/ort-wasm-simd-threaded.mjs",
   "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4=",
-  "https://alenza.dev/apr-xray/models/Xenova/all-MiniLM-L6-v2/tokenizer.json",
-  "https://alenza.dev/apr-xray/models/Xenova/all-MiniLM-L6-v2/onnx/model_quantized.onnx",
-  "https://alenza.dev/apr-xray/vendor/ort-wasm-simd-threaded.mjs",
-  "https://alenza.dev/apr-xray/vendor/ort-wasm-simd-threaded.wasm",
-  "https://alenza.dev/apr-xray/index.html",
-  "https://alenza.dev/apr-xray/judges.html",
+  "http://127.0.0.1:9466/vendor/ort-wasm-simd-threaded.wasm",
+  "http://127.0.0.1:9466/index.html",
+  "http://127.0.0.1:9466/judges.html",
   "chrome-extension://ocbcgldcgconaapimbdehkoadpjodhdk/inline/injected.js"
  ]
 }
