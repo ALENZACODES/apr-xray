@@ -103,6 +103,25 @@ try {
   await b.evaluate(`document.querySelector('#h-result').scrollIntoView(), true`);
   await shot('2-result-offer-a');
 
+  // Round 4: key figures, the 35% scale, and a missed charge added and removed through the UI.
+  const kpiA = await text('#results .kpis');
+  check('key figures show cash, repayment and cost from one scenario', kpiA.includes('$3,000') && kpiA.includes('$5,928') && kpiA.includes('$2,928') && /Scenarios tested/.test(kpiA), kpiA);
+  const scaleA = await b.evaluate(`document.querySelector('#results .scale svg')?.getAttribute('aria-label') || ''`);
+  check('APR scale shows the tested range against the 35% line', /47\.44% to 52\.51%/.test(scaleA) && /35% line/.test(scaleA), scaleA);
+  await b.evaluate(`document.querySelector('[data-add-charge="A"]').click(), true`);
+  const addedBlocked = JSON.parse(await b.evaluate(`JSON.stringify({ ready: window.__aprx.offers.A.result.ready, confirmed: window.__aprx.offers.A.input.confirmed, n: window.__aprx.offers.A.input.charges.length, focus: document.activeElement?.id })`));
+  check('adding a missed charge asks for its amount and drops the confirmation', addedBlocked.ready === false && addedBlocked.confirmed === false && addedBlocked.n === 2 && addedBlocked.focus === 'caA-1', JSON.stringify(addedBlocked));
+  await setVal('#caA-1', '50');
+  const aprFee = await text('[data-testid="apr-A"]');
+  const stFee = await text('[data-testid="status-A"]');
+  check('a $50 up-front fee typed by the user raises the estimate and leaves it provisional', /provisional/i.test(stFee) && !aprFee.includes('47.58%') && parseFloat(aprFee) > 47.58, aprFee);
+  await b.evaluate(`document.querySelector('[data-confirm="A"]').click(), true`);
+  check('the offer can be confirmed again with the added charge', /confirmed/i.test(await text('[data-testid="status-A"]')));
+  await b.evaluate(`document.querySelector('[data-remove-charge="1"]').click(), true`);
+  const removed = JSON.parse(await b.evaluate(`JSON.stringify({ apr: document.querySelector('[data-testid="apr-A"]')?.textContent, confirmed: window.__aprx.offers.A.input.confirmed, n: window.__aprx.offers.A.input.charges.length })`));
+  check('removing the charge restores 47.58% to 52.42% and needs a new confirmation', removed.apr.includes('47.58%') && removed.apr.includes('52.42%') && removed.confirmed === false && removed.n === 1, JSON.stringify(removed));
+  await b.evaluate(`document.querySelector('[data-confirm="A"]').click(), true`);
+
   // Offer B and comparison.
   await b.evaluate(`document.querySelector('#toggleB').click(), true`);
   await b.evaluate(`document.querySelector('[data-sample="B"]').click(), true`);

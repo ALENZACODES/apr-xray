@@ -3,6 +3,7 @@
 **A private borrowing-cost auditor for Canadian loan offers.** Paste an instalment or payday loan offer. APR X-Ray reads it in your browser and shows two figures kept apart: an estimate of the Criminal Code APR, and the all-in dollar cost of borrowing. Every figure traces back to your own text in a printable report.
 
 - Live app: https://alenza.dev/apr-xray/
+- Judge's guide (five-minute tour, evidence and limits): https://alenza.dev/apr-xray/judges.html
 - Built by John Khan, Toronto, Ontario. MIT licence.
 
 ![Offer A result](shots/2-result-offer-a.png)
@@ -11,22 +12,23 @@
 
 Since January 1, 2025 the Criminal Code sets the criminal rate at an APR above 35% on the credit advanced ([s.347](https://laws-lois.justice.gc.ca/eng/acts/c-46/section-347.html), in force date in the [SOR/2024-114 analysis](https://gazette.gc.ca/rp-pr/p2/2024/2024-06-19/html/sor-dors114-eng.html)). Exempt payday loans have a separate limit: total cost of borrowing no more than 14% of the amount advanced, which is $14 per $100 ([SOR/2024-114, s.3](https://gazette.gc.ca/rp-pr/p2/2024/2024-06-19/html/sor-dors114-eng.html)). The same government analysis estimates over 600,000 payday borrowers in Canada in 2021. In the Financial Consumer Agency of Canada's [2022-23 survey of payday loan users](https://www.canada.ca/en/financial-consumer-agency/programs/research/understanding-payday-loan.html) (770 users, not a nationally representative sample), only 25% recognized payday loans as more expensive than other credit options.
 
-The trouble is that an offer rarely states the APR the law uses. Fees come off the advance, add-ons ride on every payment, and the payment schedule decides how time is counted. The statutory APR and the dollars you pay are different questions, and most tools blur them.
+The trouble is that an offer may not state the APR the law uses. Fees come off the advance, add-ons ride on every payment, and the payment schedule decides how time is counted. The statutory APR and the dollars you pay are different questions, and a payment calculator usually answers only one of them.
 
 ## What it does
 
 1. **Find.** Code lists amounts, percentages and counts it recognizes in the pasted text, with their character positions. Some formats and written-number wordings are missed.
 2. **Label (AI).** A small sentence-embedding model running in the tab reads the words around each masked number and labels it: amount advanced, payment, number of payments, up-front fee, add-on, stated rate, term, or none of these. Confident labels fill the form. The rest become questions.
 3. **Sort charges (AI, then code).** The same model sorts each fee or add-on into the s.347 categories. A fixed table then decides where each category goes.
-4. **Calculate (code).** The effective annual rate i solves the equation of value on dated cash flows, and APR = 12 × ((1 + i)^(1/12) − 1). The estimate is repeated over a grid: three time conventions (equal periods, days ÷ 365, actual/actual), every funding date in the next 365 days, and each unclassified add-on in and out (up-front and per payment). The result stays provisional until you confirm the amount advanced, the payments and the dates, and only after any open number questions or conflicts have been answered. The verdict comes from that range.
+4. **Calculate (code).** The effective annual rate i solves the equation of value on dated cash flows, and APR = 12 × ((1 + i)^(1/12) − 1). The estimate is repeated over a grid: three time conventions (equal periods, days ÷ 365, actual/actual), every funding date in the next 365 days, and up to four unclassified add-ons in and out (up-front and per payment). With more than four, the result is insufficient information. The result stays provisional until you confirm the amount advanced, the payments and the dates, and only after any open number questions or conflicts have been answered. The verdict comes from that range.
 5. **Which test applies (code).** A draft decision table picks the 35% APR test, the payday cost test, "out of scope" (commercial, pawn, mortgage, card, line of credit, tax refund discounting under s.347(8)), or "insufficient information" with the missing facts named.
-6. **Compare and report.** Two offers side by side on cash in hand, total repaid, all-in cost and APR. A one-page audit report ties each value, charge category and assumption to its source. The offer text is left out of the report unless you choose to include it, and when you do, names and account numbers the masker recognizes are hidden by default. The masker is pattern-based and can miss a name.
+6. **Fix what was missed.** If the reader missed a fee or add-on, you can add it, or remove one it got wrong. Either change sends the result back to provisional until you confirm again.
+7. **Compare and report.** Two offers side by side on cash in hand, total repaid, all-in cost and APR. A printable audit report ties each value, charge category and assumption to its source, and states the funding assumptions, how each charge was treated and whether the figures were confirmed. Its length depends on the offer and the print settings. The offer text is left out of the report unless you choose to include it, and when you do, names and account numbers the masker recognizes are hidden by default. The masker is pattern-based and can miss a name.
 
 The two samples in the app are fictional. Offer A, "$3,000 today. 78 biweekly payments of $72. Loan Protection Plan, $4 per payment", gives 47.58% with the plan left out and 52.42% with it in (days ÷ 365, funded December 15, 2026), above 35% across the whole grid (47.44% to 52.51%). Offer B delivers $2,901 after its $99 fee and costs $1,959 to borrow, $657 less than A without the plan. Its estimate is 37.26% (37.15% to 37.39% across the grid). Under equal periods it is 37.28% with the fee netted, and 34.58% if the fee were ignored, which would wrongly put it under the line.
 
 ## The AI part, and its limits
 
-- **Model:** [Xenova/all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2) (Apache-2.0), quantized ONNX, about 23 MB, run with ONNX Runtime Web (WebAssembly). The WordPiece tokenizer and mean pooling are written in `src/reader/tokenizer.js` and tested against the reference tokenizer's ids. All files are served from this site and a content security policy limits connections to the site itself, so no key, account or server is needed and loan text never leaves the page.
+- **Model:** [Xenova/all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2) (Apache-2.0), quantized ONNX, about 23 MB, run with ONNX Runtime Web (WebAssembly). The WordPiece tokenizer and mean pooling are written in `src/reader/tokenizer.js` and tested against the reference tokenizer's ids. All files are served from this site and a content security policy limits connections to the site itself, so no key, account or server is needed. Pasted loan text is processed in the page and is not sent to a server or an outside AI service.
 - **Same vectors everywhere:** training, evaluation and the browser all use the same WebAssembly runtime, one text at a time. The browser test checks that the page's vector for a fixed text matches the training vector (cosine 1.0000000).
 - **Heads:** two softmax classifiers on top of the embeddings, trained by `tools/train_head.mjs`. The role head sees three embeddings per number (words before, words after, wider window) and the number type. A second candidate also took the rule scores as inputs; the validation split picked the embeddings-only head. Temperature and the confidence threshold are set on a validation split built from templates the head never trained on.
 - **The model never writes a number.** It only labels a span the finder already found, and you can change any label.
@@ -38,7 +40,19 @@ The two samples in the app are fictional. Offer A, "$3,000 today. 78 biweekly pa
 | Offers with at least one wrong fill | 34 of 36 | 11 of 36 (30.6%; 16 more ask a question instead) |
 | Charge category right (24 charges) | 95.8% | 100% |
 
-The 78.9% and 63.3% figures are as documented in that results file, not independently reproduced here. After abstention, 11 of 36 offers (30.6%) still had at least one wrong fill. The head fills 78% of numbers by itself and is right on 86.9% of those, below the 95% it reached on validation, so the threshold is not as safe on new wording as I would like. Honest limits: the test offers were written by the same author as the training templates, so this is a first check, not the independent 150-offer test the project still needs. English only.
+The 78.9% and 63.3% figures are as documented in that results file, not independently reproduced here. After abstention, 11 of 36 offers (30.6%) still had at least one wrong fill. The head fills 78% of numbers by itself and is right on 86.9% of those, below the 95% it reached on validation, so the threshold is not as safe on new wording as I would like. Honest limits: the test offers were written by the same author as the training templates, so this is a first check. English only.
+
+### Outside-text pilot (December 5, 2026)
+
+To test the model on wording I did not write, I copied 24 loan cost examples word for word from 16 public pages run by 15 lenders, comparison sites and the Government of Ontario, labelled them under a written rule set, committed the labels, and only then ran the frozen model (file hashes in [eval/independent/PROTOCOL.md](eval/independent/PROTOCOL.md)). Results, with every error: [eval/independent/RESULTS.md](eval/independent/RESULTS.md).
+
+| | Keyword rules | Model head (shipped) |
+|---|---|---|
+| Labels right, every number (161 numbers) | 62.1% | 54.0% |
+| Offers with at least one wrong fill | 21 of 24 | 17 of 24 (5 more ask a question instead) |
+| Fees placed in the right Criminal Code category (4) | 4 of 4 | 4 of 4 |
+
+On outside text the model did worse than the rules. It handles rates and payments well and struggles with payday poster wording ("$14 per $100 borrowed") and with stated totals. The labels are mine, the set is 24 offers rather than 150, and the examples are advertised representative examples, not signed agreements. This result is the reason the app makes you confirm the core figures and lets you correct any label or charge.
 
 ## Engine evidence
 
@@ -46,13 +60,15 @@ The 78.9% and 63.3% figures are as documented in that results file, not independ
 - `tools/apr_reference.py` is a separate Python standard-library solver (Newton iteration, plus an annuity bisection check on 13 vectors). It reproduces all 31.
 - The JavaScript engine reproduces all 31 to within 0.0001 percentage points, alongside unit and seeded property tests.
 - A result within a billionth of a percentage point of 35% reads "within numerical tolerance of 35%; indeterminate". The unrounded payment that prices exactly 35% (G27) reads that way, and the same payment cut to six decimals (G31) reads above. When more than one rate fits, only non-negative rates are reported and there is no single verdict.
+- Before the engine existed I wrote 30 golden vectors; G31 (the exactly-35% payment cut to six decimals) was added later.
+- `tests/report.test.js` and `tests/ui-logic.test.js` check that cash, repayment and cost always come from the same add-on scenario, that a typed-in charge is priced like a found one, that a charge with no amount blocks the result, and that the 35% payment line says whether it is the base instalment or the payment counted for the APR. 119 tests in all.
 - GitHub Actions runs both on every push (`.github/workflows/engine-evidence.yml`).
 
 ## Privacy, offline and access
 
 - A service worker caches every file, so after one visit the app, model included, works with the network off. The browser test reloads offline and reruns Offer A.
-- The browser test logs every request and fails if any leaves the site origin (`tests/e2e/last-run.json`).
-- axe-core reports no WCAG 2.1 A or AA violations. Every control has a label, a skip link comes first, and colours are navy #011F5B and red #990000 on white. It works at 390 px width without sideways scrolling.
+- The browser test logs every request in its session and fails if any leaves the site origin (`tests/e2e/last-run.json`). That shows it for the tested workflow, not for every possible use.
+- On the tested page, axe-core reports no WCAG 2.1 A or AA violations. Every control has a label, a skip link comes first, and colours are navy #011F5B and red #990000 on white. The browser check finds no sideways scrolling at 390 px width. Automated checks do not establish full keyboard or screen-reader usability, and no outside user testing has been done yet.
 
 ## Built with Kiro specs
 
@@ -67,7 +83,7 @@ python3 tools/apr_reference.py     # independent reference
 node tests/e2e/run.mjs http://localhost:8000/   # headless Chrome checks (needs google-chrome and npm i axe-core)
 ```
 
-Retraining and evaluation need nothing beyond Node: `node tools/make_train.mjs && node tools/train_head.mjs && node eval/run_eval.mjs`.
+Retraining and evaluation need nothing beyond Node: `node tools/make_train.mjs && node tools/train_head.mjs && node eval/run_eval.mjs`. The outside-text pilot: `node eval/run_independent.mjs` (it refuses to run if the model files changed).
 
 ## What it is not
 

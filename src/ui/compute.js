@@ -52,8 +52,10 @@ export function validateInput(input = {}) {
     }
   }
   for (const c of input.charges || []) {
-    if (c.amount != null && c.amount !== '' && (!num(c.amount) || c.amount < 0)) {
-      const name = c.name ? ` (${c.name})` : '';
+    const name = c.name ? ` (${c.name})` : '';
+    if (c.amount == null || c.amount === '' || (typeof c.amount === 'number' && Number.isNaN(c.amount))) {
+      errors.push(`Enter an amount for each charge${name}`);
+    } else if (!num(c.amount) || c.amount < 0) {
       errors.push(`Charge amounts cannot be negative${name}`);
     }
   }
@@ -141,17 +143,39 @@ export function compute(input) {
       funded: fundingStart,
     };
   };
+  // The 35% line is solved on the payment counted for the APR: the base instalment plus any
+  // per-payment charges counted as interest (and, for "in", the unclassified per-payment add-ons).
+  // Per-payment charges left out of the APR (lender's-risk insurance, optional add-ons) are not in it.
+  const aprPerPaymentExtra = base.payments[0].amount - input.payment;
+  const outLine = paymentForApr(lineOffer(false), LIMIT);
+  const inLine = ch.toggles.length ? paymentForApr(lineOffer(true), LIMIT) : null;
   const threshold = {
-    out: paymentForApr(lineOffer(false), LIMIT),
-    in: ch.toggles.length ? paymentForApr(lineOffer(true), LIMIT) : null,
+    out: outLine,
+    in: inLine,
+    baseInstalment: {
+      out: outLine == null ? null : outLine - aprPerPaymentExtra,
+      in: inLine == null ? null : inLine - aprPerPaymentExtra - togglePer,
+    },
+    aprPerPaymentExtra,
+    basis: aprPerPaymentExtra > 0
+      ? 'total payment counted for the APR (the base instalment plus per-payment charges counted as interest)'
+      : 'base instalment (no per-payment charges are counted for the APR)',
     assumptions: `days divided by 365, funded ${fundingStart}`,
     target: LIMIT,
+  };
+  // Two internally consistent scenarios, so cash, repayment and cost are never mixed across them.
+  const scenarios = {
+    without: { cash: cashWithoutUpfrontToggles, repaid: repaidWithout, cost: costNoToggles, apr: pointOut },
+    with: hasToggleCost ? { cash: ch.cashInHand, repaid: ch.totalRepaid, cost: ch.allInCost, apr: pointIn } : null,
+    toggleNames: ch.toggles.map((t) => t.name),
   };
   return {
     ready: true,
     provisional: input.confirmed !== true,
     charges: ch,
     cashInHand: ch.cashInHand,
+    cash: { without: cashWithoutUpfrontToggles, with: toggleUpfront > 0 ? ch.cashInHand : null },
+    scenarios,
     repaid: { without: repaidWithout, with: hasPer ? ch.totalRepaid : null },
     allInCost: { without: costNoToggles, with: hasToggleCost ? ch.allInCost : null },
     toggles: ch.toggles,

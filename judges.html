@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="author" content="John Khan">
+<title>APR X-Ray: judge's guide</title>
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <img src="assets/icon.svg" alt="" width="40" height="40">
+    <div>
+      <h1>APR X-Ray: judge's guide</h1>
+      <p class="tag">Everything needed to check the project in about five minutes.</p>
+    </div>
+  </div>
+</header>
+<main id="main">
+  <section class="card">
+    <h2>1. Try it (about 60 seconds)</h2>
+    <p><a href="./">Open the app</a>, press <strong>Use sample A</strong>, confirm the figures, then open <strong>Compare a second offer</strong> and press <strong>Use sample B</strong>.</p>
+    <p class="fine">Sample A: $3,000 today, 78 biweekly payments of $72, a $4 protection plan on each payment. You repay $5,616, or $5,928 with the plan. The estimated APR is 47.58% without the plan and 52.42% with it. Sample B: a $99 fee taken off the top moves its estimate from 34.58% (fee ignored, equal periods) to about 37.3%, across the 35% line. All samples are fictional.</p>
+  </section>
+  <section class="card">
+    <h2>2. Watch the demo</h2>
+    <p>The demo video is linked on the Devpost page for this project.</p>
+  </section>
+  <section class="card">
+    <h2>3. Check the calculations</h2>
+    <ul>
+      <li><a href="https://github.com/ALENZACODES/apr-xray/actions">GitHub Actions runs</a>: a separate Python solver and the JavaScript engine both reproduce 31 golden vectors, plus unit, property and report tests.</li>
+      <li><a href="https://github.com/ALENZACODES/apr-xray/blob/main/tests/golden_vectors.json">Golden vectors</a> and the <a href="https://github.com/ALENZACODES/apr-xray/blob/main/tools/apr_reference.py">Python reference solver</a>.</li>
+      <li><a href="https://github.com/ALENZACODES/apr-xray/blob/main/tests/e2e/last-run.json">Recorded browser run</a> against the live site.</li>
+    </ul>
+  </section>
+  <section class="card">
+    <h2>4. Check the AI</h2>
+    <ul>
+      <li><a href="https://github.com/ALENZACODES/apr-xray/blob/main/eval/RESULTS.md">Development test</a>: 36 offers I wrote. Model 78.9% of numbers right, keyword rules 63.3%.</li>
+      <li><a href="https://github.com/ALENZACODES/apr-xray/blob/main/eval/independent/RESULTS.md">Outside-text pilot</a>: 24 examples copied from 16 public lender and government pages, labelled by me before the frozen model was run. Model 54.0%, keyword rules 62.1%. Every error is listed. The <a href="https://github.com/ALENZACODES/apr-xray/blob/main/eval/independent/PROTOCOL.md">protocol</a> records the model hashes.</li>
+      <li>Because of these results, the model only labels numbers the code found, and the result stays provisional until you confirm the figures.</li>
+    </ul>
+  </section>
+  <section class="card">
+    <h2>5. How it was built</h2>
+    <p><a href="https://github.com/ALENZACODES/apr-xray/tree/main/.kiro">Kiro steering files and spec</a> and the <a href="https://github.com/ALENZACODES/apr-xray/blob/main/KIRO-LOG.md">Kiro run log</a>.</p>
+  </section>
+  <section class="card">
+    <h2>6. Known limits</h2>
+    <ul>
+      <li>An estimate and general information, not legal or financial advice. The legal tables have not been reviewed by a lawyer or an actuary.</li>
+      <li>No outside user testing has been done yet. The outside-text pilot is 24 offers, not the 150 the project still needs.</li>
+      <li>English only. Up to four unclassified add-ons. The masker is pattern-based and can miss a name.</li>
+    </ul>
+  </section>
+  <p class="fine">Made by John Khan, Toronto, Ontario. <a href="https://github.com/ALENZACODES/apr-xray">Source code</a>, MIT licence.</p>
+</main>
+</body>
+</html>

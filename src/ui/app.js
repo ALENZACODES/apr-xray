@@ -97,7 +97,14 @@ function deriveFields(o) {
     frequency: f.frequency,
     termDays: clash('term') ? (resolved.termDays ? keep.termDays : null) : (f.termDays?.value ?? null),
     product: f.product,
-    charges: f.charges.map((c) => ({ ...c, required: keep.charges?.find((k) => k.span?.start === c.span.start)?.required ?? null })),
+    // Keep the user's edits to a found charge, drop the ones they removed, and keep charges they added.
+    charges: f.charges
+      .filter((c) => !(o.removed || []).includes(c.span.start))
+      .map((c) => {
+        const k = keep.charges?.find((x) => x.span?.start === c.span.start);
+        return k ? { ...c, name: k.name, amount: k.amount, kind: k.kind, timing: k.timing, required: k.required ?? null } : { ...c, required: null };
+      })
+      .concat(o.manual || []),
     fundingStart: keep.fundingStart,
     assumeNew: keep.assumeNew,
     conditions: keep.conditions || {},
@@ -174,16 +181,19 @@ function formFor(o) {
     }
     h += `<p class="fine">The payday exemption does not cover a loan given for a guarantee, suretyship, overdraft protection or security on property, or made as a margin loan, pawn, line of credit or credit card. For the $14 test, a provincially authorized default charge is treated separately from a dishonoured-instrument charge; only the latter has a federal $20 condition (SOR/2024-114, s.3(2)). The app asks whether such a charge is already in the figures entered above or is left out of them, and it does not automatically strip a charge from those figures. If those facts are unknown, the exemption is marked insufficient.</p></fieldset>`;
   }
-  if (i.charges.length) {
-    h += `<h3>Charges found</h3>`;
+  h += `<h3>Charges</h3>`;
+  if (!i.charges.length) h += `<p class="fine">No fee or add-on was found in the text. If the offer has one, add it below.</p>`;
+  {
     i.charges.forEach((c, n) => {
       h += `<div class="charge"><div><label for="cn${id}-${n}">Charge</label><input id="cn${id}-${n}" data-c="${n}" data-ck="name" value="${esc(c.name)}"></div>`;
       h += `<div><label for="ca${id}-${n}">Amount ($)</label><input id="ca${id}-${n}" data-c="${n}" data-ck="amount" type="number" min="0" step="0.01" value="${c.amount}"></div>`;
       h += `<div><label for="ck${id}-${n}">Category</label><select id="ck${id}-${n}" data-c="${n}" data-ck="kind">${opts(Object.entries(CHARGE_RULES).map(([k, r]) => [k, r.label]), c.kind)}</select></div>`;
       h += `<div><label for="ct${id}-${n}">When paid</label><select id="ct${id}-${n}" data-c="${n}" data-ck="timing">${opts([['upfront', 'Up front'], ['per_payment', 'With each payment']], c.timing)}</select></div>`;
       if (c.kind === 'addon') h += `<div><label for="cr${id}-${n}">Required to get the loan?</label><select id="cr${id}-${n}" data-c="${n}" data-ck="required">${opts([['', 'Not sure'], ['yes', 'Yes'], ['no', 'No']], c.required == null ? '' : c.required ? 'yes' : 'no')}</select></div>`;
-      h += `</div><p class="src">From "${esc(c.span.text)}": ${esc(CHARGE_RULES[c.kind].why)}</p>`;
+      h += `<div><button type="button" class="ghost small" data-remove-charge="${n}" aria-label="Remove charge ${n + 1}${c.name ? `, ${esc(c.name)}` : ''}">Remove</button></div>`;
+      h += `</div><p class="src">${c.span ? `From "${esc(c.span.text)}"` : 'Added by you'}: ${esc(CHARGE_RULES[c.kind].why)}</p>`;
     });
+    h += `<div class="row"><button type="button" class="ghost" data-add-charge="${id}">Add a missed charge</button></div>`;
   }
   const confirmUi = confirmButtonState(o);
   const inputErrors = validateInput(i);
@@ -202,6 +212,28 @@ function renderForms() {
 }
 
 $('#forms').addEventListener('click', (e) => {
+  const add = e.target.closest('[data-add-charge]');
+  const rem = e.target.closest('[data-remove-charge]');
+  if (add || rem) {
+    const o = state.offers[(add || rem).closest('[data-offer]').dataset.offer];
+    o.input.confirmed = false;
+    if (add) {
+      const c = { kind: 'fee', amount: null, timing: 'upfront', required: null, name: 'Missed charge', manual: true };
+      (o.manual = o.manual || []).push(c);
+      o.input.charges.push(c);
+    } else {
+      const n = +rem.dataset.removeCharge;
+      const c = o.input.charges[n];
+      if (c.manual) o.manual = (o.manual || []).filter((x) => x !== c);
+      else (o.removed = o.removed || []).push(c.span.start);
+      o.input.charges.splice(n, 1);
+    }
+    renderForms();
+    recompute();
+    const n = o.input.charges.length - 1;
+    $(add ? `#ca${o.id}-${n}` : `[data-add-charge="${o.id}"]`)?.focus();
+    return;
+  }
   const btn = e.target.closest('[data-confirm]');
   if (!btn) return;
   const o = state.offers[btn.dataset.confirm];
@@ -234,7 +266,7 @@ $('#forms').addEventListener('change', (e) => {
   if (el.dataset.cond) o.input.conditions[el.dataset.cond] = el.value === '' ? null : el.value === 'yes';
   if (el.dataset.c) {
     const c = o.input.charges[+el.dataset.c], k = el.dataset.ck;
-    c[k] = k === 'amount' ? Number(el.value) : k === 'required' ? (el.value === '' ? null : el.value === 'yes') : el.value;
+    c[k] = k === 'amount' ? (el.value === '' ? null : Number(el.value)) : k === 'required' ? (el.value === '' ? null : el.value === 'yes') : el.value;
     if (k === 'kind') { renderForms(); $(`#ck${o.id}-${el.dataset.c}`).focus(); }
   }
   recompute();
@@ -292,19 +324,21 @@ function resultCard(o) {
   if (!r.ready) return `<div class="figure"><h3>Offer ${o.id}</h3><p>Still needed: ${esc(r.missing.join(', '))}.</p></div>`;
   const tog = r.toggles.map((t) => t.name).join(', ');
   const above = ['above_all'].includes(r.grid.verdict);
-  let plain = `You receive ${money(r.cashInHand)} and repay ${money(r.repaid.without)}`;
-  if (r.repaid.with != null) plain += `, or ${money(r.repaid.with)} with ${esc(tog)}`;
+  const sc = r.scenarios;
+  let plain = `You receive ${money(sc.without.cash)} and repay ${money(sc.without.repaid)}`;
+  if (sc.with) plain += sc.with.cash !== sc.without.cash ? `. With ${esc(tog)}, you receive ${money(sc.with.cash)} and repay ${money(sc.with.repaid)}` : `, or ${money(sc.with.repaid)} with ${esc(tog)}`;
   plain += '.';
   if (r.charges.unusableDeposit) plain += ` ${money(r.charges.unusableDeposit)} is held back as a deposit you cannot use during the loan.`;
   const rangeTxt = r.grid.min != null ? `${r.fmt(r.grid.min)} to ${r.fmt(r.grid.max)} across ${r.grid.count.toLocaleString('en-CA')} tested scenarios` : '';
   const status = r.provisional
     ? `<p class="provisional" data-testid="status-${o.id}">Provisional result. Confirm the amount advanced, the payments and the dates above, after any open number questions or conflicts have been answered, before treating this as a final reading.</p>`
     : `<p class="fine confirmed" data-testid="status-${o.id}">The amount advanced, payments and dates you entered have been confirmed.</p>`;
-  let h = `<article class="offer-result" aria-labelledby="res${o.id}"><h3 id="res${o.id}">Offer ${o.id}</h3>${status}<p class="plain">${plain}</p><div class="figures">`;
+  let h = `<article class="offer-result" aria-labelledby="res${o.id}"><h3 id="res${o.id}">Offer ${o.id}</h3>${status}<p class="plain">${plain}</p>`;
+  h += summaryStrip(r, tog) + aprScale(r) + `<div class="figures">`;
   h += `<div class="figure${above ? ' alert' : ''}"><h3>Statutory APR estimate</h3><p class="big" data-testid="apr-${o.id}">${r.point.out.aprs.map(r.fmt).join(' / ') || 'no rate'}${r.point.in ? ` to ${r.point.in.aprs.map(r.fmt).join(' / ')}` : ''}</p>`;
   if (r.point.in) h += `<p class="fine">${r.point.out.aprs.map(r.fmt).join(', ')} with ${esc(tog)} left out, ${r.point.in.aprs.map(r.fmt).join(', ')} with it in.</p>`;
   h += `<p class="verdict" data-testid="verdict-${o.id}">${esc(r.legal.test === 'apr35' ? r.gridText : r.legal.test === 'insufficient' ? `If the 35% test applies: ${r.gridText.charAt(0).toLowerCase()}${r.gridText.slice(1)}` : 'No 35% verdict: see the test that applies below')}</p><p class="fine">${esc(rangeTxt)}</p></div>`;
-  h += `<div class="figure"><h3>All-in cost of borrowing</h3><p class="big" data-testid="cost-${o.id}">${money(r.allInCost.with ?? r.allInCost.without)}</p><p class="fine">${r.allInCost.with != null ? `${money(r.allInCost.without)} without ${esc(tog)}. ` : ''}Everything you pay beyond the cash you get, including add-ons you take.</p></div>`;
+  h += `<div class="figure"><h3>All-in cost of borrowing</h3><p class="big" data-testid="cost-${o.id}">${money(sc.with ? sc.with.cost : sc.without.cost)}</p><p class="fine">${sc.with ? `${money(sc.without.cost)} without ${esc(tog)}. ` : ''}Everything you pay beyond the cash you get, including add-ons you take.</p></div>`;
   if (r.payday) {
     const over = r.payday.with ? !r.payday.without.within || !r.payday.with.within : !r.payday.within;
     const big = r.payday.with ? `$${r.payday.without.per100.toFixed(2)} to $${r.payday.with.per100.toFixed(2)}` : `$${r.payday.per100.toFixed(2)}`;
@@ -315,8 +349,9 @@ function resultCard(o) {
     h += `<div class="figure${over ? ' alert' : ''}"><h3>Payday cost test</h3><p class="big">${big} per $100</p><p class="fine">Limit $14 per $100 for exempt payday loans.${rangeNote}${baseNote} Simple annualization ${(r.payday.simpleAnnualized * 100).toFixed(0)}%, which is not an actuarial APR.</p></div>`;
   }
   if (r.threshold?.out != null) {
-    const tIn = r.threshold.in != null ? `, or ${money(r.threshold.in)} with the unclassified add-ons counted` : '';
-    h += `<div class="figure"><h3>Payment that prices at 35%</h3><p class="big">${money(r.threshold.out)}</p><p class="fine">Under ${esc(r.threshold.assumptions)}${tIn}. This offer's payment is ${money(o.input.payment)}. Other conventions and funding dates in the grid can move the line.</p></div>`;
+    const baseNote = r.threshold.aprPerPaymentExtra > 0 ? ` That is a base instalment of ${money(r.threshold.baseInstalment.out)} plus ${money(r.threshold.aprPerPaymentExtra)} of per-payment charges counted as interest.` : '';
+    const inNote = r.threshold.in != null ? ` With ${esc(tog)} counted as a charge for the credit, the base instalment at 35% would be ${money(r.threshold.baseInstalment.in)}.` : '';
+    h += `<div class="figure"><h3>Payment that prices at 35%</h3><p class="big">${money(r.threshold.out)}</p><p class="fine">The ${esc(r.threshold.basis)}, under ${esc(r.threshold.assumptions)}.${baseNote}${inNote} This offer's base payment is ${money(o.input.payment)}. Other conventions and funding dates can move the line.</p></div>`;
   }
   h += `</div><div class="legal"><strong>Which test applies.</strong> ${esc(r.legal.reason)}${r.legal.missing.length ? ` <strong>Insufficient information:</strong> ${esc(r.legal.missing.join('; '))}.` : ''} <span class="fine">${r.legal.sources.map((s) => `<a href="${s.url}">${esc(s.title)}</a>`).join(' · ')}</span></div>`;
   h += `<details><summary>How these numbers were worked out</summary><ul>`;
@@ -324,6 +359,28 @@ function resultCard(o) {
   for (const l of r.charges.lines) h += `<li>${esc(l.c.name)} (${money(l.c.amount)}${l.c.timing === 'per_payment' ? ' per payment' : ' up front'}): ${esc(l.placement)}.</li>`;
   h += `<li>Effective annual rate i solves the equation of value; APR = 12 × ((1 + i)^(1/12) − 1).</li><li>Headline uses days ÷ 365 from ${esc(o.input.fundingStart)}. The grid adds equal periods and actual/actual, every funding date in the next 365 days${tog ? `, and ${esc(tog)} in and out` : ''}. Lowest: ${r.grid.minScenario ? esc(`${r.grid.minScenario.convention}${r.grid.minScenario.funded ? ' ' + r.grid.minScenario.funded : ''}`) : 'n/a'}. Highest: ${r.grid.maxScenario ? esc(`${r.grid.maxScenario.convention}${r.grid.maxScenario.funded ? ' ' + r.grid.maxScenario.funded : ''}`) : 'n/a'}.</li></ul></details></article>`;
   return h;
+}
+
+// The figures a borrower asks first, from one scenario at a time so they never mix.
+function summaryStrip(r, tog) {
+  const sc = r.scenarios;
+  const s = sc.with || sc.without;
+  const tag = sc.with ? ` with ${esc(tog)}` : '';
+  const cell = (label, value) => `<div class="kpi"><span class="kpi-label">${label}</span><span class="kpi-value">${value}</span></div>`;
+  const note = sc.with ? `<p class="fine kpi-note">Key figures include ${esc(tog)}. Without it: you receive ${money(sc.without.cash)}, repay ${money(sc.without.repaid)} and pay ${money(sc.without.cost)} to borrow.</p>` : '';
+  return `<div class="kpis" role="group" aria-label="Key figures${tag}">${cell('You receive', money(s.cash))}${cell('You repay', money(s.repaid))}${cell('Borrowing cost', money(s.cost))}${cell('Scenarios tested', r.grid.count.toLocaleString('en-CA'))}</div>${note}`;
+}
+
+// A simple scale with the 35% line and the tested range. SVG attributes, so no inline styles are needed.
+function aprScale(r) {
+  if (r.grid.min == null || r.legal.test === 'out_of_scope') return '';
+  const top = Math.max(0.7, r.grid.max * 1.15);
+  if (top > 6) return '';
+  const x = (v) => Math.max(0, Math.min(100, (v / top) * 100)).toFixed(2);
+  const lo = x(r.grid.min), hi = x(r.grid.max), line = x(0.35);
+  const w = Math.max(0.8, hi - lo).toFixed(2);
+  const label = `Estimated APR from ${r.fmt(r.grid.min)} to ${r.fmt(r.grid.max)} across the tested scenarios, against the 35% line.`;
+  return `<figure class="scale"><svg viewBox="0 0 100 16" preserveAspectRatio="none" role="img" aria-label="${esc(label)}"><rect x="0" y="6" width="100" height="4" fill="#e3e7ef"></rect><rect x="${lo}" y="2" width="${w}" height="12" fill="${r.grid.min > 0.35 ? '#990000' : '#011F5B'}"></rect><rect x="${line}" y="0" width="0.6" height="16" fill="#1a1a1a"></rect></svg><figcaption class="fine"><span>0%</span><span class="line-label">35% line · tested range ${r.fmt(r.grid.min)} to ${r.fmt(r.grid.max)}</span><span>${r.fmt(top).replace(/\.\d+%/, '%')}</span></figcaption></figure>`;
 }
 
 function renderResults() {
@@ -335,8 +392,8 @@ function renderResults() {
     const [a, b] = ready;
     const row = (label, fa, fb) => `<tr><th scope="row">${label}</th><td class="num">${fa}</td><td class="num">${fb}</td></tr>`;
     const apr = (r) => r.point.out.aprs.map(r.fmt).join(', ') + (r.point.in ? ` to ${r.point.in.aprs.map(r.fmt).join(', ')}` : '');
-    const d = a.result.allInCost.without - b.result.allInCost.without;
-    $('#compare').innerHTML = `<h3>Side by side</h3><table><thead><tr><th scope="col"></th><th scope="col" class="num">Offer A</th><th scope="col" class="num">Offer B</th></tr></thead><tbody>${row('Cash in hand', money(a.result.cashInHand), money(b.result.cashInHand))}${row('Total repaid', money(a.result.repaid.without), money(b.result.repaid.without))}${row('All-in cost (add-ons left out)', money(a.result.allInCost.without), money(b.result.allInCost.without))}${row('Statutory APR estimate', apr(a.result), apr(b.result))}${row('35% check', esc(a.result.gridText), esc(b.result.gridText))}</tbody></table><p class="plain" data-testid="compare-line">${d > 0 ? `Offer B costs ${money(d)} less to borrow than Offer A, add-ons left out.` : d < 0 ? `Offer A costs ${money(-d)} less to borrow than Offer B, add-ons left out.` : 'Both cost the same to borrow.'}</p>`;
+    const d = a.result.scenarios.without.cost - b.result.scenarios.without.cost;
+    $('#compare').innerHTML = `<h3>Side by side</h3><table><thead><tr><th scope="col"></th><th scope="col" class="num">Offer A</th><th scope="col" class="num">Offer B</th></tr></thead><tbody>${row('Cash in hand (add-ons left out)', money(a.result.scenarios.without.cash), money(b.result.scenarios.without.cash))}${row('Total repaid (add-ons left out)', money(a.result.scenarios.without.repaid), money(b.result.scenarios.without.repaid))}${row('All-in cost (add-ons left out)', money(a.result.scenarios.without.cost), money(b.result.scenarios.without.cost))}${row('Statutory APR estimate', apr(a.result), apr(b.result))}${row('35% check', esc(a.result.gridText), esc(b.result.gridText))}</tbody></table><p class="plain" data-testid="compare-line">${d > 0 ? `Offer B costs ${money(d)} less to borrow than Offer A, add-ons left out.` : d < 0 ? `Offer A costs ${money(-d)} less to borrow than Offer B, add-ons left out.` : 'Both cost the same to borrow.'}</p>`;
   } else $('#compare').innerHTML = '';
   const includeText = $('#includeOfferText')?.checked === true;
   $('#report').innerHTML = buildReport(offers, { mask: $('#maskNames').checked, includeText });

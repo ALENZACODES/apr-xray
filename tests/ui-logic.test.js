@@ -251,3 +251,53 @@ test('resolving a conflict or fixing an invalid field clears confirmation blocke
   assert.equal(fixed.disabled, false);
   assert.deepEqual(fixed.blockers, []);
 });
+
+// Round 4: scenarios that never mix cash, repayment and cost across add-on assumptions.
+test('payday $500 repaid at $570 with an uncertain $10 up-front add-on gives two consistent scenarios', () => {
+  const r = compute({ advance: 500, payment: 570, count: 1, frequency: 'single', termDays: 14, product: 'payday', fundingStart: '2027-01-04', assumeNew: true,
+    charges: [{ kind: 'addon', amount: 10, timing: 'upfront', required: null, name: 'Membership' }] });
+  assert.deepEqual([r.scenarios.without.cash, r.scenarios.without.repaid, r.scenarios.without.cost], [500, 570, 70]);
+  assert.deepEqual([r.scenarios.with.cash, r.scenarios.with.repaid, r.scenarios.with.cost], [490, 570, 80]);
+  assert.equal(r.cash.without, 500);
+  assert.equal(r.cash.with, 490);
+});
+test('a per-payment uncertain add-on changes repayment but not cash in either scenario', () => {
+  const r = compute({ advance: 3000, payment: 72, count: 78, frequency: 'biweekly', product: 'instalment', fundingStart: '2026-12-15', assumeNew: true,
+    charges: [{ kind: 'addon', amount: 4, timing: 'per_payment', required: null, name: 'Loan Protection Plan' }] });
+  assert.deepEqual([r.scenarios.without.cash, r.scenarios.without.repaid, r.scenarios.without.cost], [3000, 5616, 2616]);
+  assert.deepEqual([r.scenarios.with.cash, r.scenarios.with.repaid, r.scenarios.with.cost], [3000, 5928, 2928]);
+  assert.equal(r.cash.with, null);
+});
+test('no uncertain add-ons means a single scenario', () => {
+  const r = compute({ advance: 3000, payment: 135, count: 36, frequency: 'monthly', product: 'instalment', fundingStart: '2026-12-15', assumeNew: true,
+    charges: [{ kind: 'fee', amount: 99, timing: 'upfront', required: null, name: 'Set-up fee' }] });
+  assert.equal(r.scenarios.with, null);
+  assert.deepEqual([r.scenarios.without.cash, r.scenarios.without.repaid, r.scenarios.without.cost], [2901, 4860, 1959]);
+});
+test('a charge typed in by the user is priced like a found one', () => {
+  const base = { advance: 3000, payment: 135, count: 36, frequency: 'monthly', product: 'instalment', fundingStart: '2026-12-15', assumeNew: true };
+  const found = compute({ ...base, charges: [{ kind: 'fee', amount: 99, timing: 'upfront', required: null, name: 'Set-up fee', span: { start: 0 } }] });
+  const typed = compute({ ...base, charges: [{ kind: 'fee', amount: 99, timing: 'upfront', required: null, name: 'Missed charge', manual: true }] });
+  assert.equal(typed.grid.min, found.grid.min);
+  assert.equal(typed.scenarios.without.cost, found.scenarios.without.cost);
+});
+test('a charge with no amount blocks the result instead of counting as zero', () => {
+  const r = compute({ advance: 3000, payment: 135, count: 36, frequency: 'monthly', product: 'instalment', fundingStart: '2026-12-15', assumeNew: true,
+    charges: [{ kind: 'fee', amount: null, timing: 'upfront', name: 'Missed charge', manual: true }] });
+  assert.equal(r.ready, false);
+  assert.match(r.errors.join(' '), /Enter an amount for each charge/);
+});
+test('the 35% line says whether it is the base instalment or the payment counted for the APR', () => {
+  const plain = compute({ advance: 3000, payment: 135, count: 36, frequency: 'monthly', product: 'instalment', fundingStart: '2026-12-15', assumeNew: true, charges: [] });
+  assert.match(plain.threshold.basis, /^base instalment/);
+  assert.equal(plain.threshold.baseInstalment.out, plain.threshold.out);
+  const withFee = compute({ advance: 3000, payment: 135, count: 36, frequency: 'monthly', product: 'instalment', fundingStart: '2026-12-15', assumeNew: true,
+    charges: [{ kind: 'fee', amount: 5, timing: 'per_payment', name: 'Admin fee' }] });
+  assert.match(withFee.threshold.basis, /^total payment counted for the APR/);
+  assert.equal(withFee.threshold.aprPerPaymentExtra, 5);
+  assert.ok(Math.abs(withFee.threshold.baseInstalment.out - (withFee.threshold.out - 5)) < 1e-9);
+  // Pricing the base instalment line plus the fee must land on 35%.
+  const back = compute({ advance: 3000, payment: withFee.threshold.baseInstalment.out, count: 36, frequency: 'monthly', product: 'instalment', fundingStart: '2026-12-15', assumeNew: true,
+    charges: [{ kind: 'fee', amount: 5, timing: 'per_payment', name: 'Admin fee' }] });
+  assert.ok(Math.abs(back.point.out.aprs[0] - 0.35) < 1e-6);
+});
