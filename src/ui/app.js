@@ -1,11 +1,10 @@
 import { findNumbers } from '../reader/find.js';
-import { ruleLabel, ruleCharge } from '../reader/rules.js';
-import { labelSpans, chargeText } from '../reader/model.js';
+import { hybridLabel } from '../reader/hybrid.js';
 import { ROLES, ROLE_LABEL } from '../reader/roles.js';
 import { CHARGE_RULES } from '../legal/charges.js';
 import { PAYDAY_CONDITIONS, PAYDAY_CHARGE_GROUPS } from '../legal/path.js';
 import { REVIEW_STATUS } from '../legal/sources.js';
-import { extractFields } from './extract.js';
+import { extractFields, checkStatedTotals } from './extract.js';
 import { compute, money, validateInput } from './compute.js';
 import { confirmationBlockers, confirmButtonState, tryConfirm } from './confirm.js';
 import { buildReport } from './report.js';
@@ -55,19 +54,9 @@ async function loadModel() {
 
 // ---------- reading ----------
 async function label(text) {
-  const spans = findNumbers(text);
-  if (state.model) {
-    const out = await labelSpans(text, spans, state.model, state.heads.role, state.heads.charge);
-    return { spans: out, source: 'model' };
-  }
-  return {
-    spans: spans.map((s) => {
-      const r = ruleLabel(text, s);
-      const c = r.role === 'fee' || r.role === 'addon' ? ruleCharge(chargeText(text, s)) : {};
-      return { ...s, role: r.role, confidence: r.confidence, accepted: r.confidence >= 0.5, source: 'rules', charge: c.charge, chargeAccepted: true };
-    }),
-    source: 'rules',
-  };
+  // Structured rules first, then the AI model and the keyword rules, which must agree on loan terms.
+  const spans = await hybridLabel(text, findNumbers(text), state.model, state.heads);
+  return { spans, source: state.model ? 'model' : 'rules' };
 }
 
 async function read(id) {
@@ -102,12 +91,14 @@ function deriveFields(o) {
       .filter((c) => !(o.removed || []).includes(c.span.start))
       .map((c) => {
         const k = keep.charges?.find((x) => x.span?.start === c.span.start);
-        return k ? { ...c, name: k.name, amount: k.amount, kind: k.kind, timing: k.timing, required: k.required ?? null } : { ...c, required: null };
+        return k ? { ...c, name: k.name, amount: k.amount, kind: k.kind, timing: k.timing, required: k.required ?? null, basis: k.basis ?? c.basis, dollarAmount: k.dollarAmount ?? c.dollarAmount } : { ...c, required: null };
       })
       .concat(o.manual || []),
     fundingStart: keep.fundingStart,
     assumeNew: keep.assumeNew,
     conditions: keep.conditions || {},
+    unsupported: f.unsupported || [],
+    shapeOk: keep.shapeOk ?? null,
     confirmed: false,
   };
 }
@@ -119,16 +110,84 @@ function marked(o) {
     h += esc(o.text.slice(last, s.start));
     const ask = !s.accepted;
     const lab = ask ? 'check' : s.role === 'other' ? '' : ROLE_LABEL[s.role];
-    h += `<mark data-role="${s.role}" class="${ask ? 'ask' : ''}" title="${esc(ask ? 'Not sure: please check' : `${ROLE_LABEL[s.role]} (${Math.round(s.confidence * 100)}%)`)}">${esc(s.text)}${lab ? `<small>${esc(lab)}</small>` : ''}</mark>`;
+    h += `<mark data-role="${s.role}" class="${ask ? 'ask' : ''}" title="${esc(ask ? `Please check: ${s.reason || 'not sure'}` : `${ROLE_LABEL[s.role]}: ${how(s)}`)}">${esc(s.text)}${lab ? `<small>${esc(lab)}</small>` : ''}</mark>`;
     last = s.end;
   }
   return h + esc(o.text.slice(last));
 }
 
+const pct = (v) => `${Math.round(v * 100)}%`;
+// Where a label came from, in plain words.
+function how(s) {
+  if (s.confirmed) return 'confirmed by you';
+  if (s.source === 'structured') return "matched the offer's own wording";
+  if (s.source === 'agree') return `AI model and keyword rules agree, AI confidence score: ${pct(s.confidence)}`;
+  if (s.source === 'model') return `AI confidence score: ${pct(s.confidence)}`;
+  return 'keyword rules';
+}
 function srcLine(f) {
   if (!f) return '<p class="src">Not found in the text. Please type it.</p>';
+  if (f.typed) return '<p class="src">Typed by you</p>';
   if (f.derivedFrom) return `<p class="src">Calculated from "${esc(f.span.text)}": ${esc(f.derivedFrom)}</p>`;
-  return `<p class="src">From "${esc(f.span.text)}"${f.span.confirmed ? ', confirmed by you' : f.span.source === 'model' ? `, model ${Math.round(f.span.confidence * 100)}% sure` : ', keyword rules'}</p>`;
+  return `<p class="src">From "${esc(f.span.text)}", ${esc(how(f.span))}</p>`;
+}
+
+const FREQ_WORDS = { weekly: 'every week', biweekly: 'every two weeks', semimonthly: 'twice a month', monthly: 'every month', single: 'in one payment' };
+const BASIS = [['unknown', 'Not sure yet'], ['advance', 'The amount borrowed (charged once)'], ['payment', 'Each payment'], ['dollar', 'I know the dollar amount']];
+
+// Why the app asks about a number: what each reader said, in plain words.
+function whyAsk(s) {
+  const r = s.readings || {};
+  const parts = [];
+  if (r.model) parts.push(`The AI model read it as <strong>${esc(ROLE_LABEL[r.model.role])}</strong> (AI confidence score: ${pct(r.model.confidence)}).`);
+  if (r.rules) parts.push(`The keyword rules read it as <strong>${esc(ROLE_LABEL[r.rules.role])}</strong>.`);
+  const tip = s.source === 'disagree'
+    ? 'When the two disagree on a number that changes the money, the app does not pick the more confident one. You decide.'
+    : 'Neither reader is sure enough to fill it in for you.';
+  return `<p class="why">${parts.join(' ')} ${tip}</p>`;
+}
+function picks(o, s) {
+  const r = s.readings || {};
+  const roles = [...new Set([r.model?.role, r.rules?.role].filter(Boolean))];
+  return `<div class="row picks">${roles.map((role) => `<button type="button" class="ghost small" data-pick="${s.start}" data-offer-id="${o.id}" data-role="${role}">It is: ${esc(ROLE_LABEL[role])}</button>`).join('')}</div>`;
+}
+
+// The four plain questions a borrower answers before the detailed form.
+function guide(o) {
+  const id = o.id, i = o.input, f = o.fields;
+  const row = (q, a, extra = '') => `<div class="g-row"><p class="g-q">${q}</p><p class="g-a">${a}</p>${extra}</div>`;
+  let h = `<div class="guide" aria-labelledby="g${id}"><h3 id="g${id}">Review your loan offer</h3>`;
+  h += row('How much are you borrowing?', i.advance > 0 ? `<strong>${money(i.advance)}</strong> <span class="fine">${f.advance?.span ? `found as "${esc(f.advance.span.text)}"` : 'typed by you'}</span>` : (o.labelled.some((s) => !s.accepted) ? 'Not filled yet. Answer the question below, or type it in the details.' : 'Not found yet. Type it in the details below.'));
+  const pay = i.payment > 0 ? money(i.payment) : '?';
+  const often = i.frequency ? FREQ_WORDS[i.frequency] : 'how often is not stated';
+  h += row('How often do you pay?', i.count > 0 || i.payment > 0 ? `<strong>${i.count ?? '?'} payment${i.count === 1 ? '' : 's'} of ${pay}</strong>, ${esc(often)}` : 'Not found yet. Type the payment and the number of payments below.');
+  const ch = i.charges || [];
+  h += row('Are there additional charges?', ch.length
+    ? ch.map((c) => `<strong>${esc(c.name || 'Charge')}</strong>: ${c.amountType === 'percentage' ? `${c.percent}%` : money(c.amount)}${c.timing === 'per_payment' ? ' per payment' : ' up front'}`).join('<br>')
+    : 'None found in the text. If the offer has one, use "Add a missed charge" below.');
+  ch.forEach((c, n) => {
+    if (c.amountType === 'percentage') {
+      h += row(`What is the ${c.percent}% ${esc(c.name || 'charge')} charged on?`, `<label class="sr" for="gb${id}-${n}">Basis of the ${c.percent}% charge</label><select id="gb${id}-${n}" data-c="${n}" data-ck="basis">${opts(BASIS, c.basis || 'unknown')}</select>`, '<p class="fine">A percentage is not a dollar amount. 1.99% of $5,000 is $99.50, not $1.99, so the app waits for your answer.</p>');
+    }
+    if (c.kind === 'addon') {
+      h += row(`Is the ${esc(c.name || 'add-on')} required to get the loan?`, `<label class="sr" for="gr${id}-${n}">Required to get the loan?</label><select id="gr${id}-${n}" data-c="${n}" data-ck="required">${opts([['', 'Not sure'], ['yes', 'Yes'], ['no', 'No']], c.required == null ? '' : c.required ? 'yes' : 'no')}</select>`, '<p class="fine">Different answers can change your estimated APR. Not sure keeps both results.</p>');
+    }
+  });
+  if (i.unsupported?.length) {
+    h += row('Is this a plain fixed-payment loan?', `<label class="sr" for="shapeOk${id}">Loan shape</label><select id="shapeOk${id}" data-k="shapeOk">${opts([['', 'Not sure'], ['yes', 'Yes: equal payments, fixed rate'], ['no', 'No']], i.shapeOk == null ? '' : i.shapeOk ? 'yes' : 'no')}</select>`, `<p class="fine">The offer mentions ${esc(i.unsupported.join(' and '))}. This calculator only models equal payments at a fixed cost, so it will not give a result for other loan shapes.</p>`);
+  }
+  h += `<div id="totals${id}">${totalsHtml(o)}</div>`;
+  return h + `</div>`;
+}
+function totalsHtml(o) {
+  const rows = checkStatedTotals(o.input, o.fields.stated || {});
+  return rows.map((t) => {
+    const what = t.kind === 'repay' ? 'total repayment' : 'total cost of borrowing';
+    const calc = t.kind === 'repay' ? `${o.input.count} payments of ${money(o.input.payment)} add up to ${money(t.calculated)}` : `the payments minus the amount advanced come to ${money(t.calculated)}`;
+    return t.ok
+      ? `<p class="fine" data-testid="totals-ok">Cross-check: the offer's stated ${what} of ${money(t.stated)} matches the figures (${calc}).</p>`
+      : `<p class="provisional" data-testid="totals-mismatch">Cross-check: the offer states a ${what} of ${money(t.stated)}, but ${calc}. Check which figure is right before relying on the result.</p>`;
+  }).join('');
 }
 
 function opts(list, sel) { return list.map(([v, l]) => `<option value="${v}"${v === sel ? ' selected' : ''}>${esc(l)}</option>`).join(''); }
@@ -136,12 +195,13 @@ function opts(list, sel) { return list.map(([v, l]) => `<option value="${v}"${v 
 function formFor(o) {
   const id = o.id, i = o.input, f = o.fields;
   const unsure = o.labelled.filter((s) => !s.accepted);
-  let h = `<div class="offer-form" data-offer="${id}"><h3>Offer ${id}</h3><div class="marked" aria-label="Offer ${id} text with numbers marked">${marked(o)}</div>`;
+  let h = `<div class="offer-form" data-offer="${id}"><h3>Offer ${id}</h3><div class="marked" aria-label="Offer ${id} text with numbers marked">${marked(o)}</div><p class="fine">AI confidence is not a guarantee of accuracy. Check the highlighted number against your original offer.</p>`;
+  h += guide(o);
   if (unsure.length) {
     h += `<div class="questions"><h3>Please check ${unsure.length === 1 ? 'one number' : `${unsure.length} numbers`}</h3>`;
     for (const s of unsure) {
       const ctx = o.text.slice(Math.max(0, s.start - 40), Math.min(o.text.length, s.end + 30));
-      h += `<label for="q${id}-${s.start}">What is "${esc(s.text)}" in "…${esc(ctx)}…"?</label><select id="q${id}-${s.start}" data-q="${s.start}"><option value="">Choose</option>${opts(ROLES.map((r) => [r, ROLE_LABEL[r]]), '')}</select><p class="src">Best guess: ${esc(ROLE_LABEL[s.role])}, ${Math.round(s.confidence * 100)}% sure, below the ${Math.round((state.heads?.role.threshold ?? 0.5) * 100)}% needed to fill it in.</p>`;
+      h += `<div class="q"><label for="q${id}-${s.start}">What is "${esc(s.text)}" in "…${esc(ctx)}…"?</label>${whyAsk(s)}${picks(o, s)}<select id="q${id}-${s.start}" data-q="${s.start}"><option value="">Or choose</option>${opts(ROLES.map((r) => [r, ROLE_LABEL[r]]), '')}</select></div>`;
     }
     h += `</div>`;
   }
@@ -167,9 +227,10 @@ function formFor(o) {
   h += `<div class="fields">${num('advance', 'Amount advanced ($)')}${num('payment', 'Payment ($)')}${num('count', 'Number of payments', '1')}`;
   h += `<div><label for="frequency${id}">How often</label><select id="frequency${id}" data-k="frequency"><option value="">Choose</option>${opts(FREQS, i.frequency)}</select>${i.frequency ? '<p class="src">From the wording</p>' : '<p class="src">Not stated. Please choose.</p>'}</div>`;
   if (i.frequency === 'single') h += `<div><label for="termDays${id}">Days until due</label><input id="termDays${id}" data-k="termDays" type="number" min="1" step="1" value="${i.termDays ?? ''}"></div>`;
+  h += `</div><details class="more" data-more="${id}"${o.moreOpen ? ' open' : ''}><summary>More settings: kind of credit, signing date, funding date</summary><div class="fields">`;
   h += `<div><label for="product${id}">Kind of credit</label><select id="product${id}" data-k="product">${opts(PRODUCTS, i.product)}</select></div>`;
   h += `<div><label for="assumeNew${id}">Offered or signed</label><select id="assumeNew${id}" data-k="assumeNew"><option value="yes"${i.assumeNew ? ' selected' : ''}>On or after Jan 1, 2025</option><option value="no"${!i.assumeNew ? ' selected' : ''}>Before Jan 1, 2025</option></select></div>`;
-  h += `<div><label for="fundingStart${id}">Funding date</label><input id="fundingStart${id}" data-k="fundingStart" type="date" value="${i.fundingStart}"><p class="src">The grid also tests the next 365 days</p></div></div>`;
+  h += `<div><label for="fundingStart${id}">Funding date</label><input id="fundingStart${id}" data-k="fundingStart" type="date" value="${i.fundingStart}"><p class="src">The grid also tests the next 365 days</p></div></div></details>`;
   if (i.product === 'payday') {
     const condSel = (k) => `<label for="c${id}-${k}">${esc((PAYDAY_CONDITIONS.find((x) => x[0] === k) || PAYDAY_CHARGE_GROUPS.flatMap((g) => g.keys).find((x) => x[0] === k))[1])}</label><select id="c${id}-${k}" data-cond="${k}">${opts([['', 'Not sure'], ['yes', 'Yes'], ['no', 'No']], i.conditions[k] == null ? '' : i.conditions[k] ? 'yes' : 'no')}</select>`;
     h += `<fieldset class="questions"><legend>Payday exemption conditions (s.347.1)</legend>`;
@@ -186,12 +247,15 @@ function formFor(o) {
   {
     i.charges.forEach((c, n) => {
       h += `<div class="charge"><div><label for="cn${id}-${n}">Charge</label><input id="cn${id}-${n}" data-c="${n}" data-ck="name" value="${esc(c.name)}"></div>`;
-      h += `<div><label for="ca${id}-${n}">Amount ($)</label><input id="ca${id}-${n}" data-c="${n}" data-ck="amount" type="number" min="0" step="0.01" value="${c.amount}"></div>`;
+      if (c.amountType === 'percentage') {
+        h += `<div><label for="cb${id}-${n}">${c.percent}% of what?</label><select id="cb${id}-${n}" data-c="${n}" data-ck="basis">${opts(BASIS, c.basis || 'unknown')}</select></div>`;
+        if (c.basis === 'dollar') h += `<div><label for="cd${id}-${n}">Dollar amount ($)</label><input id="cd${id}-${n}" data-c="${n}" data-ck="dollarAmount" type="number" min="0" step="0.01" value="${c.dollarAmount ?? ''}"></div>`;
+      } else h += `<div><label for="ca${id}-${n}">Amount ($)</label><input id="ca${id}-${n}" data-c="${n}" data-ck="amount" type="number" min="0" step="0.01" value="${c.amount ?? ''}"></div>`;
       h += `<div><label for="ck${id}-${n}">Category</label><select id="ck${id}-${n}" data-c="${n}" data-ck="kind">${opts(Object.entries(CHARGE_RULES).map(([k, r]) => [k, r.label]), c.kind)}</select></div>`;
       h += `<div><label for="ct${id}-${n}">When paid</label><select id="ct${id}-${n}" data-c="${n}" data-ck="timing">${opts([['upfront', 'Up front'], ['per_payment', 'With each payment']], c.timing)}</select></div>`;
-      if (c.kind === 'addon') h += `<div><label for="cr${id}-${n}">Required to get the loan?</label><select id="cr${id}-${n}" data-c="${n}" data-ck="required">${opts([['', 'Not sure'], ['yes', 'Yes'], ['no', 'No']], c.required == null ? '' : c.required ? 'yes' : 'no')}</select></div>`;
+      if (c.kind === 'addon' && c.amountType !== 'percentage') h += `<div><label for="cr${id}-${n}">Required to get the loan?</label><select id="cr${id}-${n}" data-c="${n}" data-ck="required">${opts([['', 'Not sure'], ['yes', 'Yes'], ['no', 'No']], c.required == null ? '' : c.required ? 'yes' : 'no')}</select></div>`;
       h += `<div><button type="button" class="ghost small" data-remove-charge="${n}" aria-label="Remove charge ${n + 1}${c.name ? `, ${esc(c.name)}` : ''}">Remove</button></div>`;
-      h += `</div><p class="src">${c.span ? `From "${esc(c.span.text)}"` : 'Added by you'}: ${esc(CHARGE_RULES[c.kind].why)}</p>`;
+      h += `</div><p class="src">${c.span ? `From "${esc(c.span.text)}"` : 'Added by you'}: ${esc(CHARGE_RULES[c.kind].why)}${c.amountType === 'percentage' ? ' The fee is stated as a percentage, so the app will not turn it into dollars until you say what it is charged on.' : ''}</p>`;
     });
     h += `<div class="row"><button type="button" class="ghost" data-add-charge="${id}">Add a missed charge</button></div>`;
   }
@@ -234,6 +298,16 @@ $('#forms').addEventListener('click', (e) => {
     $(add ? `#ca${o.id}-${n}` : `[data-add-charge="${o.id}"]`)?.focus();
     return;
   }
+  const pick = e.target.closest('[data-pick]');
+  if (pick) {
+    const o = state.offers[pick.dataset.offerId];
+    o.answers[pick.dataset.pick] = pick.dataset.role;
+    deriveFields(o);
+    renderForms();
+    recompute();
+    $(`[data-offer="${o.id}"] .questions button, [data-offer="${o.id}"] [data-confirm]`)?.focus();
+    return;
+  }
   const btn = e.target.closest('[data-confirm]');
   if (!btn) return;
   const o = state.offers[btn.dataset.confirm];
@@ -242,6 +316,12 @@ $('#forms').addEventListener('click', (e) => {
   renderForms();
   recompute();
 });
+
+// Keep "More settings" open across re-renders once the user opens it.
+$('#forms').addEventListener('toggle', (e) => {
+  const d = e.target;
+  if (d.matches?.('details.more') && state.offers[d.dataset.more]) state.offers[d.dataset.more].moreOpen = d.open;
+}, true);
 
 $('#forms').addEventListener('change', (e) => {
   const el = e.target, box = el.closest('[data-offer]');
@@ -259,15 +339,15 @@ $('#forms').addEventListener('change', (e) => {
   }
   if (el.dataset.k) {
     const k = el.dataset.k;
-    o.input[k] = k === 'assumeNew' ? el.value === 'yes' : ['frequency', 'product', 'fundingStart'].includes(k) ? el.value || null : el.value === '' ? null : Number(el.value);
+    o.input[k] = k === 'assumeNew' ? el.value === 'yes' : k === 'shapeOk' ? (el.value === '' ? null : el.value === 'yes') : ['frequency', 'product', 'fundingStart'].includes(k) ? el.value || null : el.value === '' ? null : Number(el.value);
     if (o.fields[k] && typeof o.input[k] === 'number' && o.fields[k].value !== o.input[k]) o.fields[k] = { typed: true };
     if (k === 'frequency' || k === 'product') { renderForms(); $(`#${k}${o.id}`).focus(); }
   }
   if (el.dataset.cond) o.input.conditions[el.dataset.cond] = el.value === '' ? null : el.value === 'yes';
   if (el.dataset.c) {
     const c = o.input.charges[+el.dataset.c], k = el.dataset.ck;
-    c[k] = k === 'amount' ? (el.value === '' ? null : Number(el.value)) : k === 'required' ? (el.value === '' ? null : el.value === 'yes') : el.value;
-    if (k === 'kind') { renderForms(); $(`#ck${o.id}-${el.dataset.c}`).focus(); }
+    c[k] = k === 'amount' || k === 'dollarAmount' ? (el.value === '' ? null : Number(el.value)) : k === 'required' ? (el.value === '' ? null : el.value === 'yes') : el.value;
+    if (k === 'kind' || k === 'basis' || k === 'required') { const fid = el.id; renderForms(); $(`#${fid}`)?.focus(); }
   }
   recompute();
 });
@@ -297,6 +377,8 @@ function syncConfirmUi(o) {
   p.textContent = ui.blockText;
   if (ui.blockers.length) p.setAttribute('data-testid', `confirm-block-${o.id}`);
   else p.removeAttribute('data-testid');
+  const tot = box.querySelector(`#totals${o.id}`);
+  if (tot) tot.innerHTML = totalsHtml(o);
   const extra = validateInput(o.input || {}).filter((e) => !ui.blockers.includes(e));
   let err = box.querySelector(`[data-testid="input-errors-${o.id}"]`);
   if (extra.length) {
@@ -335,7 +417,8 @@ function resultCard(o) {
     : `<p class="fine confirmed" data-testid="status-${o.id}">The amount advanced, payments and dates you entered have been confirmed.</p>`;
   let h = `<article class="offer-result" aria-labelledby="res${o.id}"><h3 id="res${o.id}">Offer ${o.id}</h3>${status}<p class="plain">${plain}</p>`;
   h += summaryStrip(r, tog) + aprScale(r) + `<div class="figures">`;
-  h += `<div class="figure${above ? ' alert' : ''}"><h3>Statutory APR estimate</h3><p class="big" data-testid="apr-${o.id}">${r.point.out.aprs.map(r.fmt).join(' / ') || 'no rate'}${r.point.in ? ` to ${r.point.in.aprs.map(r.fmt).join(' / ')}` : ''}</p>`;
+  const payday14 = r.legal.test === 'payday14';
+  h += `<div class="figure${above && !payday14 ? ' alert' : ''}"><h3>${payday14 ? 'Informational APR estimate' : 'Statutory APR estimate'}</h3>${payday14 ? '<p class="fine">For this payday loan the $14 per $100 cost test below is the rule that applies, not the 35% line. The APR is shown for information only.</p>' : ''}<p class="big" data-testid="apr-${o.id}">${r.point.out.aprs.map(r.fmt).join(' / ') || 'no rate'}${r.point.in ? ` to ${r.point.in.aprs.map(r.fmt).join(' / ')}` : ''}</p>`;
   if (r.point.in) h += `<p class="fine">${r.point.out.aprs.map(r.fmt).join(', ')} with ${esc(tog)} left out, ${r.point.in.aprs.map(r.fmt).join(', ')} with it in.</p>`;
   h += `<p class="verdict" data-testid="verdict-${o.id}">${esc(r.legal.test === 'apr35' ? r.gridText : r.legal.test === 'insufficient' ? `If the 35% test applies: ${r.gridText.charAt(0).toLowerCase()}${r.gridText.slice(1)}` : 'No 35% verdict: see the test that applies below')}</p><p class="fine">${esc(rangeTxt)}</p></div>`;
   h += `<div class="figure"><h3>All-in cost of borrowing</h3><p class="big" data-testid="cost-${o.id}">${money(sc.with ? sc.with.cost : sc.without.cost)}</p><p class="fine">${sc.with ? `${money(sc.without.cost)} without ${esc(tog)}. ` : ''}Everything you pay beyond the cash you get, including add-ons you take.</p></div>`;
@@ -351,9 +434,9 @@ function resultCard(o) {
   if (r.threshold?.out != null) {
     const baseNote = r.threshold.aprPerPaymentExtra > 0 ? ` That is a base instalment of ${money(r.threshold.baseInstalment.out)} plus ${money(r.threshold.aprPerPaymentExtra)} of per-payment charges counted as interest.` : '';
     const inNote = r.threshold.in != null ? ` With ${esc(tog)} counted as a charge for the credit, the base instalment at 35% would be ${money(r.threshold.baseInstalment.in)}.` : '';
-    h += `<div class="figure"><h3>Payment that prices at 35%</h3><p class="big">${money(r.threshold.out)}</p><p class="fine">The ${esc(r.threshold.basis)}, under ${esc(r.threshold.assumptions)}.${baseNote}${inNote} This offer's base payment is ${money(o.input.payment)}. Other conventions and funding dates can move the line.</p></div>`;
+    h += `<div class="figure"><h3>Payment equivalent to 35% APR</h3><p class="big">${money(r.threshold.out)}</p><p class="fine">The ${esc(r.threshold.basis)}, under ${esc(r.threshold.assumptions)}.${baseNote}${inNote} This offer's base payment is ${money(o.input.payment)}. Other conventions and funding dates can move the line.</p></div>`;
   }
-  h += `</div><div class="legal"><strong>Which test applies.</strong> ${esc(r.legal.reason)}${r.legal.missing.length ? ` <strong>Insufficient information:</strong> ${esc(r.legal.missing.join('; '))}.` : ''} <span class="fine">${r.legal.sources.map((s) => `<a href="${s.url}">${esc(s.title)}</a>`).join(' · ')}</span></div>`;
+  h += `</div><div class="legal"><strong>Which borrowing-cost rule may apply?</strong> ${esc(r.legal.reason)}${r.legal.missing.length ? ` <strong>Insufficient information:</strong> ${esc(r.legal.missing.join('; '))}.` : ''} <span class="fine">${r.legal.sources.map((s) => `<a href="${s.url}">${esc(s.title)}</a>`).join(' · ')}</span></div>`;
   h += `<details><summary>How these numbers were worked out</summary><ul>`;
   h += `<li>Credit advanced for the APR: ${money(r.charges.aprOffer.received)}; payment counted for the APR: ${money(r.charges.aprOffer.payments[0].amount)}.</li>`;
   for (const l of r.charges.lines) h += `<li>${esc(l.c.name)} (${money(l.c.amount)}${l.c.timing === 'per_payment' ? ' per payment' : ' up front'}): ${esc(l.placement)}.</li>`;
@@ -368,12 +451,12 @@ function summaryStrip(r, tog) {
   const tag = sc.with ? ` with ${esc(tog)}` : '';
   const cell = (label, value) => `<div class="kpi"><span class="kpi-label">${label}</span><span class="kpi-value">${value}</span></div>`;
   const note = sc.with ? `<p class="fine kpi-note">Key figures include ${esc(tog)}. Without it: you receive ${money(sc.without.cash)}, repay ${money(sc.without.repaid)} and pay ${money(sc.without.cost)} to borrow.</p>` : '';
-  return `<div class="kpis" role="group" aria-label="Key figures${tag}">${cell('You receive', money(s.cash))}${cell('You repay', money(s.repaid))}${cell('Borrowing cost', money(s.cost))}${cell('Scenarios tested', r.grid.count.toLocaleString('en-CA'))}</div>${note}`;
+  return `<div class="kpis" role="group" aria-label="Key figures${tag}">${cell('You receive', money(s.cash))}${cell('You repay', money(s.repaid))}${cell('Borrowing cost', money(s.cost))}${cell('Calculation scenarios tested', r.grid.count.toLocaleString('en-CA'))}</div>${note}`;
 }
 
 // A simple scale with the 35% line and the tested range. SVG attributes, so no inline styles are needed.
 function aprScale(r) {
-  if (r.grid.min == null || r.legal.test === 'out_of_scope') return '';
+  if (r.grid.min == null || r.legal.test === 'out_of_scope' || r.legal.test === 'payday14') return '';
   const top = Math.max(0.7, r.grid.max * 1.15);
   if (top > 6) return '';
   const x = (v) => Math.max(0, Math.min(100, (v / top) * 100)).toFixed(2);

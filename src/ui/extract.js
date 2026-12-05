@@ -18,14 +18,84 @@ function accepted(spans, role) {
   return spans.filter((s) => s.role === role && s.accepted);
 }
 
-function conflicted(spans, role) {
+function conflicted(spans, role, keyOf = (s) => s.value) {
   const list = accepted(spans, role);
-  const values = [...new Set(list.map((s) => s.value))];
+  const values = [...new Set(list.map(keyOf))];
   return values.length > 1 ? { role, spans: list, values } : null;
 }
 
+/** Normalizes a term so "2 weeks (14 days)" is one term, not a conflict. Days and weeks become days; months and years become months. */
+export function termKey(text, s) {
+  const unit = termUnit(text, s);
+  if (unit === 'days') return `d${s.value}`;
+  if (unit === 'weeks') return `d${s.value * 7}`;
+  if (unit === 'months') return `m${s.value}`;
+  if (unit === 'years') return `m${s.value * 12}`;
+  return `x${s.value}`;
+}
+
+// Loan shapes the fixed-payment model does not represent. The app abstains on these until the user says the offer is a plain one.
+const UNSUPPORTED = [
+  [/\bballoon\b|\blump[- ]sum (?:final )?payment\b/i, 'a balloon or lump-sum final payment'],
+  [/\binterest[- ]only\b/i, 'interest-only payments'],
+  [/\b(?:variable|floating|adjustable)(?:[- ]rate| interest)\b|\bprime (?:\+|plus)/i, 'a variable interest rate'],
+  [/\b(?:revolving|minimum (?:monthly )?payment)\b/i, 'revolving credit with minimum payments'],
+  [/\b(?:deferred|no payments? (?:for|until)|skip a payment|payment holiday|first payment (?:is )?(?:due )?in \d+ months)\b/i, 'deferred or skipped payments'],
+  [/\b(?:final|last) payment (?:of|will be|is)\b/i, 'a final payment that differs from the others'],
+];
+export function unsupportedShapes(text) {
+  return UNSUPPORTED.filter(([re]) => re.test(text)).map(([, why]) => why);
+}
+
+/** Totals the offer states (repayment, cost of borrowing). Kept as cross-checks, never used as inputs. */
+function statedTotals(spans) {
+  const out = {};
+  for (const s of spans) {
+    const t = s.meta?.total;
+    if (t === 'repay' && !out.repay) out.repay = { value: s.value, span: s };
+    if (t === 'cost' && !out.cost) out.cost = { value: s.value, span: s };
+  }
+  return out;
+}
+
+const round2 = (v) => Math.round(v * 100) / 100;
+
+/** Dollar amount of a charge. A percentage charge has no amount until the user says what it is a percentage of. */
+export function resolveCharge(c, input = {}) {
+  if (c.amountType !== 'percentage') return c;
+  if (c.basis === 'advance' && input.advance > 0) return { ...c, amount: round2((c.percent / 100) * input.advance), timing: 'upfront' };
+  if (c.basis === 'payment' && input.payment > 0) return { ...c, amount: round2((c.percent / 100) * input.payment), timing: 'per_payment' };
+  if (c.basis === 'dollar') return { ...c, amount: c.dollarAmount ?? null };
+  return { ...c, amount: null };
+}
+
+/**
+ * Compares the totals an offer states with what its own payments add up to.
+ * Returns one line per stated total: {kind, stated, calculated, ok}.
+ */
+export function checkStatedTotals(input = {}, stated = {}) {
+  const out = [];
+  if (!(input.payment > 0) || !(input.count > 0)) return out;
+  const charges = (input.charges || []).map((c) => resolveCharge(c, input));
+  const perPay = charges.filter((c) => c.timing === 'per_payment' && c.amount > 0).reduce((a, c) => a + c.amount, 0);
+  const base = input.payment * input.count;
+  const withPer = (input.payment + perPay) * input.count;
+  const close = (a, b) => Math.abs(a - b) <= Math.max(1, 0.01 * b);
+  if (stated.repay) {
+    const v = stated.repay.value;
+    out.push({ kind: 'repay', stated: v, calculated: round2(base), calculatedWithCharges: perPay ? round2(withPer) : null, ok: close(v, base) || (perPay > 0 && close(v, withPer)) });
+  }
+  if (stated.cost && input.advance > 0) {
+    const v = stated.cost.value;
+    const up = charges.filter((c) => c.timing !== 'per_payment' && c.amount > 0).reduce((a, c) => a + c.amount, 0);
+    const cost = base - input.advance;
+    out.push({ kind: 'cost', stated: v, calculated: round2(cost), calculatedWithCharges: up || perPay ? round2(withPer - input.advance + up) : null, ok: close(v, cost) || close(v, withPer - input.advance + up) || close(v, cost + up) });
+  }
+  return out;
+}
+
 export function extractFields(text, spans) {
-  const f = { advance: null, payment: null, count: null, frequency: findFrequency(text), termDays: null, rate: null, charges: [], derived: [], conflicts: [] };
+  const f = { advance: null, payment: null, count: null, frequency: findFrequency(text), termDays: null, rate: null, charges: [], derived: [], conflicts: [], stated: {}, unsupported: [] };
   for (const role of ['advance', 'payment', 'count', 'rate']) {
     const clash = conflicted(spans, role);
     if (clash) f.conflicts.push(clash);
@@ -34,12 +104,15 @@ export function extractFields(text, spans) {
       if (s) f[role] = { value: s.value, span: s };
     }
   }
-  const termClash = conflicted(spans, 'term');
-  const term = termClash ? null : best(spans, 'term');
+  const termClash = conflicted(spans, 'term', (s) => termKey(text, s));
+  // Prefer the term stated in days when the same term is written two ways.
+  const terms = accepted(spans, 'term');
+  const term = termClash ? null : terms.find((s) => termUnit(text, s) === 'days') || best(spans, 'term');
   if (termClash) f.conflicts.push(termClash);
   if (term) {
     const unit = termUnit(text, term);
     if (unit === 'days') f.termDays = { value: term.value, span: term };
+    if (unit === 'weeks') f.termDays = { value: term.value * 7, span: term, derivedFrom: `${term.text} weeks` };
     if (!f.count && unit && f.frequency && PERIODS_PER_YEAR[f.frequency]) {
       const perYear = PERIODS_PER_YEAR[f.frequency];
       const years = { weeks: term.value / 52, months: term.value / 12, years: term.value }[unit];
@@ -55,15 +128,24 @@ export function extractFields(text, spans) {
     if (!s.accepted || (s.role !== 'fee' && s.role !== 'addon')) continue;
     const after = text.slice(s.end, s.end + 25);
     const perPayment = PER_RE.test(after) || (s.role === 'addon' && !/deduct|up front|upfront|at signing|withheld|taken off/i.test(text.slice(s.start - 40, s.end + 40)));
+    const pct = s.kind === 'percent';
     f.charges.push({
       kind: s.charge && s.chargeAccepted !== false ? s.charge : s.role === 'fee' ? 'fee' : 'addon',
-      amount: s.value,
+      // A percentage fee is never turned into dollars by itself: 1.99% is not $1.99.
+      amountType: pct ? 'percentage' : 'dollar',
+      percent: pct ? s.value : null,
+      basis: pct ? 'unknown' : 'dollar',
+      dollarAmount: pct ? null : s.value,
+      requiresConfirmation: pct,
+      amount: pct ? null : s.value,
       timing: perPayment ? 'per_payment' : 'upfront',
       required: null,
       name: chargeName(text, s),
       span: s,
     });
   }
+  f.stated = statedTotals(spans);
+  f.unsupported = unsupportedShapes(text);
   f.product = /payday|next pay ?day|post-dated/i.test(text) || f.frequency === 'single' ? 'payday' : 'instalment';
   return f;
 }

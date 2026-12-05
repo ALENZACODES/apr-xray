@@ -15,6 +15,10 @@ export function confirmationBlockers(offer) {
       blockers.push(`Choose which ${label} figure to use`);
     }
   }
+  for (const c of input.charges || []) {
+    if (c.amountType === 'percentage' && (!c.basis || c.basis === 'unknown')) blockers.push(`Say what the ${c.percent}% ${c.name || 'charge'} is a percentage of`);
+  }
+  if (input.unsupported?.length && input.shapeOk !== true) blockers.push('Answer the loan-shape question');
   for (const err of validateInput(input)) blockers.push(err);
   if (!(input.advance > 0) && (input.advance == null || input.advance === '')) blockers.push('Enter the amount advanced');
   if (!(input.payment > 0) && (input.payment == null || input.payment === '')) blockers.push('Enter the payment amount');
@@ -34,7 +38,7 @@ export function confirmButtonState(offer) {
     blockers,
     disabled: blockers.length > 0,
     confirmed,
-    label: confirmed ? 'Entered figures confirmed' : 'Confirm these figures',
+    label: confirmed ? 'You have confirmed the entered figures' : 'Confirm these figures',
     blockClass: blockers.length ? 'provisional' : 'fine',
     blockText: blockers.length
       ? `The result stays provisional until these are resolved: ${blockers.join('; ')}.`

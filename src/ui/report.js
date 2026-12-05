@@ -23,7 +23,7 @@ export function buildReport(offers, { mask = true, includeText = false, date = n
     h += `<table><thead><tr><th>Field</th><th>Value</th><th>Where it came from</th></tr></thead><tbody>`;
     for (const [k, label] of [['advance', ROLE_LABEL.advance], ['payment', ROLE_LABEL.payment], ['count', ROLE_LABEL.count], ['frequency', 'Frequency']]) {
       const f = o.fields[k];
-      const src = f?.span ? `"${esc(m(f.span.text))}" at character ${f.span.start}${f.derivedFrom ? `, calculated from ${esc(f.derivedFrom)}` : ''}${f.span.confirmed ? ', confirmed by the user' : f.span.source === 'model' ? `, model confidence ${(f.span.confidence * 100).toFixed(0)}%` : ', keyword rules'}` : f?.typed ? 'Typed by the user' : 'Read from wording';
+      const src = f?.span ? `"${esc(m(f.span.text))}" at character ${f.span.start}${f.derivedFrom ? `, calculated from ${esc(f.derivedFrom)}` : ''}${f.span.confirmed ? ', confirmed by the user' : f.span.source === 'structured' ? ", matched the offer's wording" : f.span.source === 'agree' ? `, AI model and keyword rules agree (AI confidence score ${(f.span.confidence * 100).toFixed(0)}%)` : f.span.source === 'model' ? `, AI confidence score ${(f.span.confidence * 100).toFixed(0)}%` : ', keyword rules'}` : f?.typed ? 'Typed by the user' : 'Read from wording';
       h += `<tr><td>${esc(label)}</td><td>${esc(k === 'frequency' ? o.input.frequency : k === 'count' ? o.input[k] : money(o.input[k]))}</td><td>${src}</td></tr>`;
     }
     h += `</tbody></table>`;
@@ -32,7 +32,7 @@ export function buildReport(offers, { mask = true, includeText = false, date = n
       for (const l of r.charges.lines) {
         const rule = CHARGE_RULES[l.c.kind];
         const treat = l.c.kind === 'addon' ? (l.c.required === true ? ' Marked required by the user.' : l.c.required === false ? ' Marked optional by the user.' : ' Not known whether required.') : '';
-        h += `<tr><td>${esc(m(l.c.name || ''))}${l.c.manual ? ' (added by the user)' : ''}</td><td>${money(l.c.amount)}${l.c.timing === 'per_payment' ? ' per payment' : ' up front'}</td><td>${esc(rule.label)}</td><td>${esc(l.placement)}.${treat}</td><td>${esc(rule.why)} <a href="${rule.source.url}">${esc(rule.source.title)}</a></td></tr>`;
+        h += `<tr><td>${esc(m(l.c.name || ''))}${l.c.manual ? ' (added by the user)' : ''}</td><td>${money(l.c.amount)}${l.c.timing === 'per_payment' ? ' per payment' : ' up front'}${l.c.amountType === 'percentage' ? ` (stated as ${l.c.percent}%; the user said it is charged on ${l.c.basis === 'advance' ? 'the amount borrowed' : l.c.basis === 'payment' ? 'each payment' : 'a dollar amount they entered'})` : ''}</td><td>${esc(rule.label)}</td><td>${esc(l.placement)}.${treat}</td><td>${esc(rule.why)} <a href="${rule.source.url}">${esc(rule.source.title)}</a></td></tr>`;
       }
       h += `</tbody></table>`;
     }
@@ -45,7 +45,7 @@ export function buildReport(offers, { mask = true, includeText = false, date = n
     }
     h += `<p><strong>Statutory APR estimate:</strong> ${r.point.out.aprs.map(r.fmt).join(', ')}${r.point.in ? ` with the unclassified add-ons left out, ${r.point.in.aprs.map(r.fmt).join(', ')} with them in` : ''} (days divided by 365, funded ${o.input.fundingStart}). Range over ${r.grid.count} tested scenarios: ${r.grid.min != null ? `${r.fmt(r.grid.min)} to ${r.fmt(r.grid.max)}` : 'n/a'}. Grid result: ${esc(r.gridText)}.</p>`;
     h += `<p><strong>Method:</strong> cash flows with the credit advanced (${money(r.charges.aprOffer.received)}) at time 0 and each payment at its time in years; the effective annual rate i solves the equation of value; APR = 12 × ((1 + i)^(1/12) − 1). Grid: equal periods; days ÷ 365 and actual/actual for every funding date from ${o.input.fundingStart} for 365 days; each unclassified add-on in and out.</p>`;
-    h += `<p><strong>Which test applies:</strong> ${esc(r.legal.reason)}${r.legal.missing.length ? ` Missing: ${esc(r.legal.missing.join('; '))}.` : ''} Sources: ${r.legal.sources.map((s) => `<a href="${s.url}">${esc(s.title)}</a>`).join('; ')}.</p>`;
+    h += `<p><strong>Which borrowing-cost rule may apply:</strong> ${esc(r.legal.reason)}${r.legal.missing.length ? ` Missing: ${esc(r.legal.missing.join('; '))}.` : ''} Sources: ${r.legal.sources.map((s) => `<a href="${s.url}">${esc(s.title)}</a>`).join('; ')}.</p>`;
     if (r.payday) {
       const pd = r.payday.with
         ? `$${r.payday.without.per100.toFixed(2)} to $${r.payday.with.per100.toFixed(2)} per $100 advanced (unclassified add-ons out and in) against a limit of $14`

@@ -4,6 +4,7 @@ import { runGrid } from '../engine/grid.js';
 import { applyCharges } from '../legal/charges.js';
 import { legalPath, paydayTest } from '../legal/path.js';
 import { addDays, isIsoDate } from '../engine/dates.js';
+import { resolveCharge } from './extract.js';
 
 const PERIOD_DAYS = { weekly: 7, biweekly: 14, semimonthly: 365 / 24, monthly: 365 / 12 };
 
@@ -51,14 +52,27 @@ export function validateInput(input = {}) {
       }
     }
   }
-  for (const c of input.charges || []) {
-    const name = c.name ? ` (${c.name})` : '';
+  if (input.count > 1000) errors.push('More than 1,000 payments is outside what the app models');
+  if (input.unsupported?.length && input.shapeOk !== true) {
+    errors.push(`Not calculated: the offer mentions ${input.unsupported.join(' and ')}, which this calculator does not model. If every payment is the same and the rate is fixed, say so in the loan-shape question`);
+  }
+  let upfront = 0;
+  for (const raw of input.charges || []) {
+    const name = raw.name ? ` (${raw.name})` : '';
+    if (raw.amountType === 'percentage') {
+      if (!(raw.percent >= 0 && raw.percent <= 100)) { errors.push(`A percentage charge must be between 0% and 100%${name}`); continue; }
+      if (!raw.basis || raw.basis === 'unknown') { errors.push(`Say what the ${raw.percent}% charge is a percentage of${name}`); continue; }
+      if (raw.basis === 'dollar' && !(raw.dollarAmount >= 0)) { errors.push(`Enter the dollar amount of the ${raw.percent}% charge${name}`); continue; }
+    }
+    const c = resolveCharge(raw, input);
+    if (c.timing !== 'per_payment' && c.amount > 0) upfront += c.amount;
     if (c.amount == null || c.amount === '' || (typeof c.amount === 'number' && Number.isNaN(c.amount))) {
       errors.push(`Enter an amount for each charge${name}`);
     } else if (!num(c.amount) || c.amount < 0) {
       errors.push(`Charge amounts cannot be negative${name}`);
     }
   }
+  if (input.advance > 0 && upfront >= input.advance) errors.push('Up-front charges are as large as the amount advanced, so no cash would be left; check the figures');
   return errors;
 }
 
@@ -76,7 +90,7 @@ export function compute(input) {
     return { ready: false, missing: ['Funding date'], errors: input.fundingStart ? ['Funding date is not a valid calendar date'] : [], invalid: !!input.fundingStart, provisional: true };
   }
 
-  const ch = applyCharges({ advance: input.advance, payment: input.payment, count: input.count, frequency: input.frequency, charges: input.charges || [] });
+  const ch = applyCharges({ advance: input.advance, payment: input.payment, count: input.count, frequency: input.frequency, charges: (input.charges || []).map((c) => resolveCharge(c, input)) });
   const single = input.frequency === 'single';
   const base = { ...ch.aprOffer, ...(single ? { days: input.termDays } : {}) };
   const fundingStart = input.fundingStart;

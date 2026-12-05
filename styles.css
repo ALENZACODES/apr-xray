@@ -83,3 +83,15 @@ button.small { padding: 6px 12px; font-size: .9rem; }
 .evidence { border-top: 4px solid var(--blue); margin-top: 12px; padding-top: 10px; }
 .evidence ul { margin: 6px 0 0; padding-left: 20px; }
 .offer-result + .offer-result { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 6px; }
+/* Guided review (round 5) */
+.guide { border: 2px solid var(--blue); border-radius: 8px; padding: 10px 14px; margin: 12px 0; background: #fff; }
+.guide h3 { margin-top: 0; color: var(--blue); }
+.g-row { border-top: 1px solid #e3e7ef; padding: 8px 0; }
+.g-row:first-of-type { border-top: 0; }
+.g-q { font-weight: 600; margin: 0 0 2px; }
+.g-a { margin: 0; }
+.why { font-size: .9rem; margin: 4px 0; }
+.picks { gap: 8px; flex-wrap: wrap; margin: 4px 0; }
+.q { margin: 10px 0 14px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+details.more > summary { cursor: pointer; font-weight: 600; }

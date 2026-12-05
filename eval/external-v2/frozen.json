@@ -1,0 +1,16 @@
+{
+ "frozen": "2026-12-05T18:43:05.359Z",
+ "files": {
+  "models/heads.json": "77212bfb7807f29caf6d3b78b74b15728804ca059d543413e21dec529854bacc",
+  "models/Xenova/all-MiniLM-L6-v2/onnx/model_quantized.onnx": "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1",
+  "models/Xenova/all-MiniLM-L6-v2/tokenizer.json": "da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0",
+  "src/reader/find.js": "bfa0d48e327a98d68585a2007d128a2a2673fae70b7d1cb861c97c36f9dffda2",
+  "src/reader/model.js": "f30f87cb28d1d389ed1a1249ae53bef98c285bd0d65467a4b803330187970980",
+  "src/reader/rules.js": "f8cca134c9729061cf9fc9a28d3bf5b9acfd75ddb34a1cf32ce45c0c203acc21",
+  "src/reader/roles.js": "63f74a25736a9753a7a742acd5c933193493ffb46bbb95c42eb9249dddd449f5",
+  "src/reader/hybrid.js": "1322d81681133a0de8f12adb943e937503c00ecbf393c93314ada6353fc8ae62",
+  "src/ui/extract.js": "afed81cd879a83e2f4995d8696d58a4bb0b373cbfdf76c17c2bca77204171af9",
+  "src/ui/compute.js": "73e0fc27dfdc7dd65ddcc8d2bbb69361bfdd05fc56120c206ec00c18b8894680",
+  "eval/run_hybrid.mjs": "9bfeb5b82d783eeb1ad545a8e2a7d6aa511771b6944f035b0f2dda32393ac79d"
+ }
+}

@@ -105,7 +105,7 @@ try {
 
   // Round 4: key figures, the 35% scale, and a missed charge added and removed through the UI.
   const kpiA = await text('#results .kpis');
-  check('key figures show cash, repayment and cost from one scenario', kpiA.includes('$3,000') && kpiA.includes('$5,928') && kpiA.includes('$2,928') && /Scenarios tested/.test(kpiA), kpiA);
+  check('key figures show cash, repayment and cost from one scenario', kpiA.includes('$3,000') && kpiA.includes('$5,928') && kpiA.includes('$2,928') && /scenarios tested/i.test(kpiA), kpiA);
   const scaleA = await b.evaluate(`document.querySelector('#results .scale svg')?.getAttribute('aria-label') || ''`);
   check('APR scale shows the tested range against the 35% line', /47\.44% to 52\.51%/.test(scaleA) && /35% line/.test(scaleA), scaleA);
   await b.evaluate(`document.querySelector('[data-add-charge="A"]').click(), true`);
