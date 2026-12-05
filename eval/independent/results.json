@@ -1,0 +1,705 @@
+{
+ "date": "2026-12-05",
+ "set": {
+  "offers": 24,
+  "publishers": 15,
+  "nearCopies": 0,
+  "numbersFound": 161,
+  "tagged": 107,
+  "taggedMissedByFinder": []
+ },
+ "roleAccuracy": {
+  "rules": 0.6211180124223602,
+  "shipped": 0.5403726708074534,
+  "rulesNoCopies": 0.6211180124223602,
+  "shippedNoCopies": 0.5403726708074534
+ },
+ "abstention": {
+  "threshold": 0.72,
+  "acceptedShare": 0.6024844720496895,
+  "acceptedAccuracy": 0.7010309278350515
+ },
+ "keyRoles": {
+  "advance": {
+   "n": 25,
+   "shippedRight": 16,
+   "rulesRight": 20
+  },
+  "payment": {
+   "n": 25,
+   "shippedRight": 20,
+   "rulesRight": 11
+  },
+  "count": {
+   "n": 7,
+   "shippedRight": 6,
+   "rulesRight": 5
+  },
+  "fee": {
+   "n": 4,
+   "shippedRight": 0,
+   "rulesRight": 3
+  },
+  "addon": {
+   "n": 0,
+   "shippedRight": 0,
+   "rulesRight": 0
+  },
+  "term": {
+   "n": 24,
+   "shippedRight": 13,
+   "rulesRight": 22
+  },
+  "rate": {
+   "n": 22,
+   "shippedRight": 22,
+   "rulesRight": 22
+  },
+  "other": {
+   "n": 54,
+   "shippedRight": 10,
+   "rulesRight": 17
+  }
+ },
+ "wholeOffer": {
+  "rules": {
+   "right": 3,
+   "asked": 0,
+   "wrong": 21
+  },
+  "shippedWithQuestions": {
+   "right": 2,
+   "asked": 5,
+   "wrong": 17
+  },
+  "shippedWithQuestionsNoCopies": {
+   "right": 2,
+   "asked": 5,
+   "wrong": 17
+  }
+ },
+ "charges": [
+  {
+   "offer": "X02",
+   "text": "$0.95",
+   "truth": "fee",
+   "model": "fee",
+   "rules": "fee"
+  },
+  {
+   "offer": "X15",
+   "text": "1.99%",
+   "truth": "fee",
+   "model": "fee",
+   "rules": "fee"
+  },
+  {
+   "offer": "X16",
+   "text": "$20",
+   "truth": "fee",
+   "model": "fee",
+   "rules": "fee"
+  },
+  {
+   "offer": "X17",
+   "text": "$0.95",
+   "truth": "fee",
+   "model": "fee",
+   "rules": "fee"
+  }
+ ],
+ "errors": [
+  {
+   "offer": "X01",
+   "number": "12",
+   "truth": "term",
+   "predicted": "other",
+   "confidence": 0.496,
+   "asked": true
+  },
+  {
+   "offer": "X01",
+   "number": "$1,196.02",
+   "truth": "other",
+   "predicted": "advance",
+   "confidence": 0.784,
+   "asked": false
+  },
+  {
+   "offer": "X02",
+   "number": "$0.95",
+   "truth": "fee",
+   "predicted": "payment",
+   "confidence": 0.434,
+   "asked": true
+  },
+  {
+   "offer": "X02",
+   "number": "61",
+   "truth": "term",
+   "predicted": "other",
+   "confidence": 0.717,
+   "asked": true
+  },
+  {
+   "offer": "X02",
+   "number": "$183.69",
+   "truth": "other",
+   "predicted": "fee",
+   "confidence": 0.693,
+   "asked": true
+  },
+  {
+   "offer": "X02",
+   "number": "$484.64",
+   "truth": "other",
+   "predicted": "payment",
+   "confidence": 0.989,
+   "asked": false
+  },
+  {
+   "offer": "X02",
+   "number": "2",
+   "truth": "term",
+   "predicted": "other",
+   "confidence": 0.596,
+   "asked": true
+  },
+  {
+   "offer": "X03",
+   "number": "$1,075",
+   "truth": "other",
+   "predicted": "fee",
+   "confidence": 0.868,
+   "asked": false
+  },
+  {
+   "offer": "X04",
+   "number": "$640",
+   "truth": "other",
+   "predicted": "payment",
+   "confidence": 0.472,
+   "asked": true
+  },
+  {
+   "offer": "X05",
+   "number": "98",
+   "truth": "term",
+   "predicted": "other",
+   "confidence": 0.83,
+   "asked": false
+  },
+  {
+   "offer": "X05",
+   "number": "$314.93",
+   "truth": "other",
+   "predicted": "payment",
+   "confidence": 0.885,
+   "asked": false
+  },
+  {
+   "offer": "X05",
+   "number": "$14.93",
+   "truth": "other",
+   "predicted": "fee",
+   "confidence": 0.594,
+   "asked": true
+  },
+  {
+   "offer": "X06",
+   "number": "$14",
+   "truth": "other",
+   "predicted": "advance",
+   "confidence": 0.903,
+   "asked": false
+  },
+  {
+   "offer": "X06",
+   "number": "$100",
+   "truth": "other",
+   "predicted": "fee",
+   "confidence": 0.98,
+   "asked": false
+  },
+  {
+   "offer": "X06",
+   "number": "$570",
+   "truth": "payment",
+   "predicted": "advance",
+   "confidence": 0.834,
+   "asked": false
+  },
+  {
+   "offer": "X07",
+   "number": "$100",
+   "truth": "other",
+   "predicted": "fee",
+   "confidence": 0.662,
+   "asked": true
+  },
+  {
+   "offer": "X07",
+   "number": "$15.00",
+   "truth": "other",
+   "predicted": "fee",
+   "confidence": 0.688,
+   "asked": true
+  },
+  {
+   "offer": "X07",
+   "number": "$100",
+   "truth": "other",
+   "predicted": "fee",
+   "confidence": 0.859,
+   "asked": false
+  },
+  {
+   "offer": "X07",
+   "number": "$500",
+   "truth": "advance",
+   "predicted": "other",
+   "confidence": 0.634,
+   "asked": true
+  },
+  {
+   "offer": "X07",
+   "number": "$75",
+   "truth": "other",
+   "predicted": "fee",
+   "confidence": 0.511,
+   "asked": true
+  },
+  {
+   "offer": "X08",
+   "number": "$17",
+   "truth": "other",
+   "predicted": "advance",
+   "confidence": 0.682,
+   "asked": true
+  },
+  {
+   "offer": "X08",
+   "number": "$300",
+   "truth": "advance",
+   "predicted": "other",
+   "confidence": 0.655,
+   "asked": true
+  },
+  {
+   "offer": "X08",
+   "number": "12",
+   "truth": "term",
+   "predicted": "other",
+   "confidence": 0.557,
+   "asked": true
+  },
+  {
+   "offer": "X09",
+   "number": "$1,000",
+   "truth": "advance",
+   "predicted": "payment",
+   "confidence": 0.719,
+   "asked": true
+  },
+  {
+   "offer": "X09",
+   "number": "1",
+   "truth": "other",
+   "predicted": "count",
+   "confidence": 0.375,
+   "asked": true
+  },
+  {
+   "offer": "X09",
+   "number": "$1,268.77",
+   "truth": "other",
+   "predicted": "fee",
+   "confidence": 0.43,
+   "asked": true
+  },
+  {
+   "offer": "X10",
+   "number": "$14",
+   "truth": "other",
+   "predicted": "advance",
+   "confidence": 0.544,
+   "asked": true
+  },
+  {
+   "offer": "X10",
+   "number": "$100",
+   "truth": "other",
+   "predicted": "fee",
+   "confidence": 0.968,
+   "asked": false
+  },
+  {
+   "offer": "X10",
+   "number": "$500",
+   "truth": "advance",
+   "predicted": "fee",
+   "confidence": 0.469,
+   "asked": true
+  },
+  {
+   "offer": "X10",
+   "number": "14",
+   "truth": "term",
+   "predicted": "other",
+   "confidence": 0.735,
+   "asked": false
+  },
+  {
+   "offer": "X10",
+   "number": "$70",
+   "truth": "other",
+   "predicted": "payment",
+   "confidence": 0.569,
+   "asked": true
+  },
+  {
+   "offer": "X11",
+   "number": "$14",
+   "truth": "other",
+   "predicted": "advance",
+   "confidence": 0.725,
+   "asked": false
+  },
+  {
+   "offer": "X11",
+   "number": "$100",
+   "truth": "other",
+   "predicted": "fee",
+   "confidence": 0.931,
+   "asked": false
+  },
+  {
+   "offer": "X11",
+   "number": "$300",
+   "truth": "advance",
+   "predicted": "fee",
+   "confidence": 0.566,
+   "asked": true
+  },
+  {
+   "offer": "X11",
+   "number": "12",
+   "truth": "term",
+   "predicted": "other",
+   "confidence": 0.848,
+   "asked": false
+  },
+  {
+   "offer": "X11",
+   "number": "$42",
+   "truth": "other",
+   "predicted": "payment",
+   "confidence": 0.656,
+   "asked": true
+  },
+  {
+   "offer": "X11",
+   "number": "$342",
+   "truth": "payment",
+   "predicted": "advance",
+   "confidence": 0.361,
+   "asked": true
+  },
+  {
+   "offer": "X12",
+   "number": "$14",
+   "truth": "other",
+   "predicted": "fee",
+   "confidence": 0.453,
+   "asked": true
+  },
+  {
+   "offer": "X12",
+   "number": "$100",
+   "truth": "other",
+   "predicted": "fee",
+   "confidence": 0.956,
+   "asked": false
+  },
+  {
+   "offer": "X12",
+   "number": "$300",
+   "truth": "advance",
+   "predicted": "fee",
+   "confidence": 0.519,
+   "asked": true
+  },
+  {
+   "offer": "X12",
+   "number": "$42",
+   "truth": "other",
+   "predicted": "fee",
+   "confidence": 0.47,
+   "asked": true
+  },
+  {
+   "offer": "X12",
+   "number": "$342",
+   "truth": "payment",
+   "predicted": "fee",
+   "confidence": 0.524,
+   "asked": true
+  },
+  {
+   "offer": "X13",
+   "number": "$14",
+   "truth": "other",
+   "predicted": "advance",
+   "confidence": 0.977,
+   "asked": false
+  },
+  {
+   "offer": "X13",
+   "number": "$100",
+   "truth": "other",
+   "predicted": "fee",
+   "confidence": 0.529,
+   "asked": true
+  },
+  {
+   "offer": "X13",
+   "number": "$300",
+   "truth": "advance",
+   "predicted": "fee",
+   "confidence": 0.571,
+   "asked": true
+  },
+  {
+   "offer": "X13",
+   "number": "14",
+   "truth": "term",
+   "predicted": "other",
+   "confidence": 0.82,
+   "asked": false
+  },
+  {
+   "offer": "X13",
+   "number": "$342",
+   "truth": "payment",
+   "predicted": "advance",
+   "confidence": 0.362,
+   "asked": true
+  },
+  {
+   "offer": "X14",
+   "number": "$12.50",
+   "truth": "other",
+   "predicted": "payment",
+   "confidence": 0.722,
+   "asked": false
+  },
+  {
+   "offer": "X14",
+   "number": "$5",
+   "truth": "other",
+   "predicted": "payment",
+   "confidence": 0.371,
+   "asked": true
+  },
+  {
+   "offer": "X14",
+   "number": "$100",
+   "truth": "other",
+   "predicted": "fee",
+   "confidence": 0.407,
+   "asked": true
+  },
+  {
+   "offer": "X14",
+   "number": "$250",
+   "truth": "other",
+   "predicted": "advance",
+   "confidence": 0.387,
+   "asked": true
+  },
+  {
+   "offer": "X15",
+   "number": "1.99%",
+   "truth": "fee",
+   "predicted": "rate",
+   "confidence": 0.98,
+   "asked": false
+  },
+  {
+   "offer": "X15",
+   "number": "$739.72",
+   "truth": "other",
+   "predicted": "fee",
+   "confidence": 0.988,
+   "asked": false
+  },
+  {
+   "offer": "X15",
+   "number": "$5,739.72",
+   "truth": "other",
+   "predicted": "payment",
+   "confidence": 0.897,
+   "asked": false
+  },
+  {
+   "offer": "X16",
+   "number": "$1,020.00",
+   "truth": "other",
+   "predicted": "payment",
+   "confidence": 0.569,
+   "asked": true
+  },
+  {
+   "offer": "X16",
+   "number": "$20",
+   "truth": "fee",
+   "predicted": "advance",
+   "confidence": 0.392,
+   "asked": true
+  },
+  {
+   "offer": "X16",
+   "number": "$231.94",
+   "truth": "other",
+   "predicted": "fee",
+   "confidence": 0.97,
+   "asked": false
+  },
+  {
+   "offer": "X16",
+   "number": "$104.33",
+   "truth": "payment",
+   "predicted": "fee",
+   "confidence": 0.995,
+   "asked": false
+  },
+  {
+   "offer": "X17",
+   "number": "16",
+   "truth": "term",
+   "predicted": "other",
+   "confidence": 0.893,
+   "asked": false
+  },
+  {
+   "offer": "X17",
+   "number": "one",
+   "truth": "other",
+   "predicted": "count",
+   "confidence": 0.855,
+   "asked": false
+  },
+  {
+   "offer": "X17",
+   "number": "$14.71",
+   "truth": "other",
+   "predicted": "advance",
+   "confidence": 0.71,
+   "asked": true
+  },
+  {
+   "offer": "X17",
+   "number": "$0.95",
+   "truth": "fee",
+   "predicted": "other",
+   "confidence": 0.467,
+   "asked": true
+  },
+  {
+   "offer": "X17",
+   "number": "$315.66",
+   "truth": "other",
+   "predicted": "payment",
+   "confidence": 0.866,
+   "asked": false
+  },
+  {
+   "offer": "X19",
+   "number": "$500.00",
+   "truth": "advance",
+   "predicted": "payment",
+   "confidence": 0.849,
+   "asked": false
+  },
+  {
+   "offer": "X19",
+   "number": "$70.00",
+   "truth": "other",
+   "predicted": "payment",
+   "confidence": 0.483,
+   "asked": true
+  },
+  {
+   "offer": "X20",
+   "number": "$14",
+   "truth": "other",
+   "predicted": "advance",
+   "confidence": 0.645,
+   "asked": true
+  },
+  {
+   "offer": "X20",
+   "number": "$100",
+   "truth": "other",
+   "predicted": "fee",
+   "confidence": 0.535,
+   "asked": true
+  },
+  {
+   "offer": "X20",
+   "number": "$500",
+   "truth": "advance",
+   "predicted": "fee",
+   "confidence": 0.509,
+   "asked": true
+  },
+  {
+   "offer": "X20",
+   "number": "14",
+   "truth": "term",
+   "predicted": "other",
+   "confidence": 0.936,
+   "asked": false
+  },
+  {
+   "offer": "X20",
+   "number": "$70",
+   "truth": "other",
+   "predicted": "fee",
+   "confidence": 0.45,
+   "asked": true
+  },
+  {
+   "offer": "X21",
+   "number": "14",
+   "truth": "term",
+   "predicted": "other",
+   "confidence": 0.555,
+   "asked": true
+  },
+  {
+   "offer": "X22",
+   "number": "36",
+   "truth": "count",
+   "predicted": "term",
+   "confidence": 0.61,
+   "asked": true
+  },
+  {
+   "offer": "X24",
+   "number": "$1,169.76",
+   "truth": "other",
+   "predicted": "fee",
+   "confidence": 0.732,
+   "asked": false
+  },
+  {
+   "offer": "X24",
+   "number": "$169.76",
+   "truth": "other",
+   "predicted": "fee",
+   "confidence": 0.599,
+   "asked": true
+  }
+ ]
+}
