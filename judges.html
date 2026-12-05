@@ -14,47 +14,53 @@
   <div class="brand">
     <img src="assets/icon.svg" alt="" width="40" height="40">
     <div>
-      <h1>APR X-Ray: judge's guide</h1>
-      <p class="tag">Everything needed to check the project in about five minutes.</p>
+      <h1>APR X-Ray: check the result and the evidence</h1>
+      <p class="tag">A short guide to the current build.</p>
     </div>
   </div>
 </header>
 <main id="main">
   <section class="card">
-    <h2>1. Try it (about 60 seconds)</h2>
-    <p><a href="./">Open the app</a>, press <strong>Use sample A</strong>, tick the loan amount, the payment schedule and the charge as checked, answer how the plan is paid, and confirm. Then open <strong>Compare a second offer</strong> and press <strong>Use sample B</strong>. For the fee case from review, paste: <em>Borrow $1,000. Make 12 monthly payments of $100. Total of payments: $1,200. An application fee of $200 is paid separately at signing.</em> The $200 is listed as a charge paid on top, and the borrowing cost is $400.</p>
-    <p class="fine">Sample A: borrow $3,000 today, 78 biweekly payments of $72, a $4 protection plan on each payment. You repay $5,616, or $5,928 with the plan. The estimated APR is 47.58% without the plan and 52.42% with it. Sample B: a $99 fee taken off the top moves its estimate from 34.56% (fee ignored) to 37.26%, across the 35% line (days ÷ 365; the sample buttons set funding to December 15, 2026). All samples are fictional.</p>
+    <h2>Try it</h2>
+    <p><strong>Start with Sample B.</strong> <a href="./">Open the app</a> and press <strong>Use sample B</strong>. A $99 deducted fee changes the fictional example's estimated APR from 34.56% to 37.26%, using December 15, 2026 funding and days divided by 365.</p>
+    <p><strong>Then inspect the review.</strong> Recognized figures are linked to the offer text. Check the amount, schedule and charges. "Confirmed by you" records that review; it does not independently verify the reading.</p>
+    <p><strong>Try a conflicting total.</strong> Keeping figures that do not match a stated total keeps a separate conflict status in the result and the report, and the 35% conclusion is shown for your selected figures only.</p>
+    <p><strong>Try a negated fee.</strong> Paste "Borrow $1,000. Make 12 monthly payments of $100. Total of payments: $1,200, which does not include a $200 administration fee." The fee stays a separate charge and the app asks how it is paid. Marked as paid on top, the borrowing cost is $400.</p>
+    <p><strong>Check what the model contributes.</strong> It suggests roles for unresolved numbers and supports charge classification. A suggested number role needs a click before it is used.</p>
   </section>
   <section class="card">
-    <h2>2. Watch the demo</h2>
-    <p>The demo video will be linked on the Devpost page when the project is submitted. It opens on Sample B: ignoring the $99 fee gives 34.56%, counting it gives 37.26%, across the 35% line.</p>
+    <h2>Evidence</h2>
+    <div class="wide"><table>
+      <thead><tr><th scope="col">Evidence</th><th scope="col">Result</th><th scope="col">What it establishes</th></tr></thead>
+      <tbody>
+        <tr><td>Hardest frozen test, earlier reader</td><td>Structured rules 88.6% correct accepted labels; old hybrid 81.9%</td><td>Structured rules performed better on that set</td></tr>
+        <tr><td>Wrong money-label offers in that test</td><td>Structured 10/34; hybrid 14/34</td><td>Consequential reading errors remained</td></tr>
+        <tr><td>Current default on reused development data</td><td>92.6%, with 4/34 wrong money-label offers</td><td>Development result, not a fresh test</td></tr>
+        <tr><td>Structured comparator on that data</td><td>93.0%, with 3/34 wrong money-label offers</td><td>The current default has not been shown to be better</td></tr>
+        <tr><td>Fresh frozen test of the current default</td><td>Not yet completed</td><td>No claim about unfamiliar offers</td></tr>
+        <tr><td>Software evidence</td><td>172 tests; 55 browser checks on the live site</td><td>Implementation checks, separate from reader accuracy</td></tr>
+      </tbody>
+    </table></div>
+    <p><strong>Known limitation:</strong> negated inclusion ("does not include a $200 fee") and two fees in one sentence are now covered by tests, but other fee wording can still be misread. Review every charge against the source.</p>
+    <p><strong>Offline:</strong> the calculator and rules reader are cached first and work offline on their own ("Calculator ready offline"). The model is cached separately ("Model ready offline"). If it cannot load, the app says "Model unavailable; rules-only reader active" and offers a retry.</p>
+    <p><strong>Validation limits:</strong> builder-labelled examples, no outside user study, and no professional legal or actuarial review. An estimate and general information, not legal or financial advice.</p>
   </section>
   <section class="card">
-    <h2>3. Check the calculations</h2>
+    <h2>Records</h2>
     <ul>
-      <li><a href="https://github.com/ALENZACODES/apr-xray/actions">GitHub Actions runs</a>: a separate Python solver and the JavaScript engine both reproduce 31 golden vectors, plus unit, property and report tests.</li>
-      <li><a href="https://github.com/ALENZACODES/apr-xray/blob/main/tests/golden_vectors.json">Golden vectors</a> and the <a href="https://github.com/ALENZACODES/apr-xray/blob/main/tools/apr_reference.py">Python reference solver</a>.</li>
-      <li><a href="https://github.com/ALENZACODES/apr-xray/blob/main/tests/e2e/last-run.json">Recorded browser run</a> against the live site (51 checks on the current build).</li>
+      <li>Demo video: linked from the Devpost entry.</li>
+      <li><a href="https://github.com/ALENZACODES/apr-xray/blob/main/eval/external-v3/RESULTS.md">Frozen results (34 offers, 19 publishers)</a> and <a href="https://github.com/ALENZACODES/apr-xray/blob/main/eval/external-v3-dev/RESULTS.md">development rerun</a>.</li>
+      <li><a href="https://github.com/ALENZACODES/apr-xray/blob/main/tests/e2e/last-run.json">Browser record</a>, <a href="https://github.com/ALENZACODES/apr-xray/blob/main/tests/golden_vectors.json">31 calculation vectors</a> and the <a href="https://github.com/ALENZACODES/apr-xray/blob/main/tools/apr_reference.py">Python reference solver</a>.</li>
+      <li><a href="https://github.com/ALENZACODES/apr-xray/blob/main/eval/external-v4/PROTOCOL.md">Protocol for the next frozen test</a>.</li>
     </ul>
-  </section>
-  <section class="card">
-    <h2>4. Check the AI</h2>
-    <ul>
-      <li><a href="https://github.com/ALENZACODES/apr-xray/blob/main/eval/RESULTS.md">Development test</a>: 36 offers I wrote. Model 78.9% of numbers right, keyword rules 63.3%.</li>
-      <li><a href="https://github.com/ALENZACODES/apr-xray/blob/main/eval/independent/RESULTS.md">Outside-text pilot</a>: 24 examples copied from 16 public lender and government pages, labelled by me before the frozen model was run. Model 54.0%, keyword rules 62.1%. Every error is listed. The <a href="https://github.com/ALENZACODES/apr-xray/blob/main/eval/independent/PROTOCOL.md">protocol</a> records the model hashes.</li>
-      <li><a href="https://github.com/ALENZACODES/apr-xray/blob/main/eval/external-v2/RESULTS.md">Fresh holdout for the hybrid reader</a>: 32 offers from 12 new publishers, collected after the hybrid was frozen and labelled before it was run. Numbers labelled right: hybrid 80.2%, keyword rules 53.8%, original model 46.2%. Offers with a wrong fill: hybrid 14 of 32, rules 26, model 26. Every error is listed, and the <a href="https://github.com/ALENZACODES/apr-xray/blob/main/eval/external-v2/PROTOCOL.md">protocol</a> and <a href="https://github.com/ALENZACODES/apr-xray/blob/main/eval/external-v2/frozen.json">hashes</a> are published.</li>
-      <li><a href="https://github.com/ALENZACODES/apr-xray/blob/main/eval/external-v3/RESULTS.md">Round 3 fresh test set</a>: I froze the reader again, then collected 34 offers from 19 more new publishers (mostly US and Australian instalment loans) and committed my labels before the run. The strongest reader was structured rules alone: 117 right of 132 accepted labels (88.6%), 10 of 34 offers with a wrong automatic money-changing label. The full hybrid: 113 right of 138 (81.9%), 14 of 34 offers; counting every role, 16 of 34 offers had an incorrect accepted label. Label accuracy across all 183 numbers: structured rules 77.0%, hybrid 73.8%. The hybrid's fills reached a 35% verdict on 4 of the 15 offers where my labels give one, all 4 matching; that is a small observation, not a low false-verdict rate.</li>
-      <li><strong>What changed after round 3.</strong> The app now runs a conservative default: explicit wording fills a number on its own, anything else that changes the money stays unresolved, and the model's suggestions sit beside the source text until you click one. The model still takes part in reading, but round 3 does not show it improving automatic labels over the strongest rules baseline. The <a href="https://github.com/ALENZACODES/apr-xray/blob/main/eval/external-v3-dev/RESULTS.md">rerun of the round 3 set</a> through the new default (92.6% of accepted labels right, 4 of 34 offers with a wrong money-changing label) is development data, not a test, because round 3 shaped that default.</li>
-      <li>A stated total that does not match the figures blocks an ordinary confirmation. Keeping your own figures is allowed, but the result and report then say "User-selected figures; stated total still conflicts". A tick records your review; it does not prove the reading is right.</li>
-    </ul>
-  </section>
-  <section class="card">
-    <h2>5. Known limits</h2>
-    <ul>
-      <li>An estimate and general information, not legal or financial advice. The legal tables have not been reviewed by a lawyer or an actuary.</li>
-      <li>No outside user testing has been done yet. The outside-text sets are 24, 32 and 34 offers, labelled by me, not the 150 the project still needs. On the round 3 fresh set even the best reader had a wrong money-changing label in 10 of 34 offers, which is why you check the loan amount, the payment schedule and each charge before a result counts. The round 7 default has not yet been tested on a fresh frozen set. It is an assisted reader, not an autonomous auditor.</li>
-      <li>English only. Up to four unclassified add-ons. The masker is pattern-based and can miss a name.</li>
-    </ul>
+    <details>
+      <summary>Earlier experiments</summary>
+      <ul>
+        <li><a href="https://github.com/ALENZACODES/apr-xray/blob/main/eval/RESULTS.md">Development test</a>: 36 offers I wrote. Model 78.9% of numbers right, keyword rules 63.3%.</li>
+        <li><a href="https://github.com/ALENZACODES/apr-xray/blob/main/eval/independent/RESULTS.md">Outside-text pilot</a>: 24 examples from 16 public pages, labelled before the frozen model was run. Model 54.0%, keyword rules 62.1%.</li>
+        <li><a href="https://github.com/ALENZACODES/apr-xray/blob/main/eval/external-v2/RESULTS.md">Holdout for the first hybrid</a>: 32 offers from 12 publishers. Numbers labelled right: hybrid 80.2%, keyword rules 53.8%, model 46.2%. Offers with a wrong fill: hybrid 14 of 32.</li>
+      </ul>
+    </details>
   </section>
   <p class="fine">Made by John Khan, Toronto, Ontario. <a href="https://github.com/ALENZACODES/apr-xray">Source code</a>, MIT licence.</p>
 </main>

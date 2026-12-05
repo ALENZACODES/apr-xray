@@ -60,7 +60,9 @@ export function confirmationBlockers(offer) {
   for (const c of input.charges || []) {
     const name = c.name || 'charge';
     if (c.amountType === 'percentage' && (!c.basis || c.basis === 'unknown')) blockers.push(`Say what the ${c.percent}% ${c.name || 'charge'} is a percentage of`);
-    if (!c.settlement || c.settlement === 'unknown') blockers.push(`Say how the ${name} is paid: taken off the advance, paid on top, already in the payments, or only if something goes wrong`);
+    if ((!c.settlement || c.settlement === 'unknown') && c.textSays === 'conflict') blockers.push(`The offer says both that the ${name} is included and that it is not. Check the wording and say how it is paid`);
+    else if (!c.settlement || c.settlement === 'unknown') blockers.push(`Say how the ${name} is paid: taken off the advance, paid on top, already in the payments, or only if something goes wrong`);
+    if (c.settlement === 'included_in_payments' && c.textSays === 'excluded') blockers.push(`The offer says the ${name} is not included. Choose how it is paid, or remove it if the offer has no such fee`);
     if (c.categoryReview && !c.categoryConfirmed && (c.categoryOptions || []).length > 1 && categoryChangesApr(c.categoryOptions[0], c.categoryOptions[1])) blockers.push(`Choose the category of the ${name}: the readers disagree and the choice changes the APR`);
   }
   if (input.unsupported?.length && input.shapeOk !== true) blockers.push('Answer the loan-shape question');
@@ -127,4 +129,10 @@ export function tryConfirm(offer) {
   offer.input.confirmed = true;
   offer.input.conflict = totalsConflict(offer);
   return { confirmed: true, conflict: offer.input.conflict, blockers: [] };
+}
+
+// When the user's figures do not match the offer's stated total, the 35% conclusion holds only for those figures.
+export function scopedVerdict(o, text) {
+  const mismatch = checkStatedTotals(o.input || {}, o.fields?.stated || {}).some((t) => !t.ok);
+  return mismatch ? `For your selected figures only: ${text.charAt(0).toLowerCase()}${text.slice(1).replace(/\.$/, '')}. The offer's stated total still conflicts.` : text;
 }

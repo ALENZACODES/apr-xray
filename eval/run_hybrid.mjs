@@ -27,8 +27,23 @@ const FROZEN_FILES = [
 ];
 // The revised reader also depends on the charge rules (the hybrid now reads them) and the engine behind the verdicts.
 const FROZEN_FILES_V3 = [...FROZEN_FILES, 'src/legal/charges.js', 'src/legal/path.js', 'src/engine/apr.js', 'src/engine/grid.js', 'src/engine/dates.js'];
+// Round 8: the next frozen test also covers the confirmation rules the app applies after reading.
+const FROZEN_FILES_V4 = [...FROZEN_FILES_V3, 'src/ui/confirm.js'];
 const sha = (f) => createHash('sha256').update(readFileSync(new URL(f, root))).digest('hex');
-const frozenPath = new URL(mode === 'test3' || mode === 'freeze3' ? 'external-v3/frozen.json' : 'external-v2/frozen.json', import.meta.url);
+const frozenPath = new URL(mode === 'test4' || mode === 'freeze4' ? 'external-v4/frozen.json' : mode === 'test3' || mode === 'freeze3' ? 'external-v3/frozen.json' : 'external-v2/frozen.json', import.meta.url);
+if (mode === 'freeze4' || mode === 'test4') {
+  // The excerpts and their labels must be committed before the reader is frozen or tested, so neither can be tuned to the other.
+  const { execSync } = await import('node:child_process');
+  const cwd = new URL('.', root).pathname;
+  for (const f of ['eval/external-v4/offers.jsonl', 'eval/external-v4/ground-truth.jsonl']) {
+    try { execSync(`git ls-files --error-unmatch ${f}`, { cwd, stdio: 'ignore' }); execSync(`git diff --quiet HEAD -- ${f}`, { cwd }); } catch { console.error(`${f} must be committed, unchanged, before ${mode}`); process.exit(3); }
+  }
+}
+if (mode === 'freeze4') {
+  writeFileSync(frozenPath, JSON.stringify({ frozen: new Date().toISOString(), files: Object.fromEntries(FROZEN_FILES_V4.map((f) => [f, sha(f)])) }, null, 1) + '\n');
+  console.log('frozen', FROZEN_FILES_V4.length, 'files');
+  process.exit(0);
+}
 if (mode === 'freeze3') {
   writeFileSync(frozenPath, JSON.stringify({ frozen: new Date().toISOString(), files: Object.fromEntries(FROZEN_FILES_V3.map((f) => [f, sha(f)])) }, null, 1) + '\n');
   console.log('frozen', FROZEN_FILES_V3.length, 'files');
@@ -39,13 +54,13 @@ if (mode === 'freeze') {
   console.log('frozen', FROZEN_FILES.length, 'files');
   process.exit(0);
 }
-if (mode === 'holdout' || mode === 'test3') {
+if (mode === 'holdout' || mode === 'test3' || mode === 'test4') {
   const fz = JSON.parse(readFileSync(frozenPath, 'utf8'));
   for (const [f, h] of Object.entries(fz.files)) if (sha(f) !== h) { console.error(`${f} changed since it was frozen`); process.exit(2); }
 }
-const dir = { holdout: 'external-v2', dev2: 'external-v2', test3: 'external-v3', dev3: 'external-v3' }[mode] || 'independent';
-const outDir = { holdout: 'external-v2', dev2: 'external-v2-dev', test3: 'external-v3', dev3: 'external-v3-dev' }[mode] || 'hybrid';
-const isTest = mode === 'holdout' || mode === 'test3';
+const dir = { holdout: 'external-v2', dev2: 'external-v2', test3: 'external-v3', dev3: 'external-v3', test4: 'external-v4' }[mode] || 'independent';
+const outDir = { holdout: 'external-v2', dev2: 'external-v2-dev', test3: 'external-v3', dev3: 'external-v3-dev', test4: 'external-v4/results' }[mode] || 'hybrid';
+const isTest = mode === 'holdout' || mode === 'test3' || mode === 'test4';
 const jl = (f) => readFileSync(new URL(`${dir}/${f}`, import.meta.url), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
 const heads = JSON.parse(readFileSync(new URL('models/heads.json', root)));
 const T = heads.role.threshold;
@@ -76,6 +91,8 @@ for (const o of offers) {
   // Ablations: the hybrid with the AI model switched off (structured rules, document checks, keyword rules),
   // and the structured rules alone (they fill only the numbers their wording settles).
   const noModel = decide(o.text, spans, null);
+  // Round 8: the app's real fallback when the model is unavailable is the conservative default with no model.
+  const fallback = await hybridLabel(o.text, spans, null, null, { policy: 'conservative' });
   const missed = tags.filter((g) => !spans.some((s) => s.start === g.start && s.end === g.end));
   const r = spans.map((s, i) => {
     const t = tags.find((g) => g.start === s.start && g.end === s.end);
@@ -86,7 +103,9 @@ for (const o of offers) {
       rules: { role: kw.role, conf: kw.confidence, acc: kw.confidence >= 0.5 },
       model: { role: model[i].role, conf: model[i].confidence, acc: model[i].confidence >= T },
       hybrid: { role: hyb[i].role, conf: ['structured', 'document'].includes(hyb[i].source) ? 2 : hyb[i].confidence, acc: hyb[i].accepted, source: hyb[i].source },
-      structured: { role: st ? st.role : 'other', conf: st ? 2 : 0, acc: !!st },
+      // Round 8: the structured comparator keeps its semantic metadata so verdicts are rebuilt the way the app would.
+      structured: { role: st ? st.role : 'other', conf: st ? 2 : 0, acc: !!st, span: st ? { ...s, ...st, role: st.role, meta: st.meta || (st.semantic ? { semantic: st.semantic } : null) } : null },
+      fallback: { role: fallback[i].role, conf: fallback[i].accepted ? 2 : fallback[i].confidence, acc: fallback[i].accepted, span: fallback[i] },
       nomodel: { role: noModel[i].role, conf: ['structured', 'document'].includes(noModel[i].source) ? 2 : noModel[i].confidence, acc: noModel[i].accepted, span: noModel[i] },
       conservative: { role: cons[i].role, conf: cons[i].accepted ? 2 : cons[i].confidence, acc: cons[i].accepted, source: cons[i].source },
       span: s, hspan: hyb[i], cspan: cons[i],
@@ -114,7 +133,7 @@ function verdict(text, spans) {
 const sysSpans = (po, sys, acceptK) => po.spans.map((s, i) => {
   const x = po.rows[i][sys];
   const ok = acceptK ? acceptK.has(po.rows[i]) : x.acc;
-  const h = sys === 'hybrid' ? po.rows[i].hspan : sys === 'conservative' ? po.rows[i].cspan : sys === 'nomodel' ? x.span : null;
+  const h = sys === 'hybrid' ? po.rows[i].hspan : sys === 'conservative' ? po.rows[i].cspan : ['nomodel', 'fallback', 'structured'].includes(sys) ? x.span : null;
   return { ...s, role: x.role, accepted: ok, confidence: x.conf, meta: h ? h.meta : null, charge: h ? h.charge : undefined, chargeAccepted: h ? h.chargeAccepted : undefined };
 });
 
@@ -151,7 +170,7 @@ function score(sys, keepOffer = () => true, acceptK = null) {
 const k = rows.filter((x) => x.hybrid.acc).length;
 const topK = (sys) => new Set(rows.map((x, i) => [x, i]).sort((a, b) => b[0][sys].conf - a[0][sys].conf || a[1] - b[1]).slice(0, k).map(([x]) => x));
 const systems = ['rules', 'model', 'hybrid'];
-const ablation = ['rules', 'model', 'structured', 'nomodel', 'hybrid', ...(mode === 'dev3' ? ['conservative'] : [])];
+const ablation = ['rules', 'model', 'structured', 'nomodel', 'hybrid', ...(['dev3', 'test4'].includes(mode) ? ['conservative', 'fallback'] : [])];
 const res = {
   mode, date: new Date().toISOString().slice(0, 10),
   frozen: mode === 'holdout' ? JSON.parse(readFileSync(frozenPath, 'utf8')) : null,
@@ -167,22 +186,30 @@ const res = {
   matched: { k, ...Object.fromEntries(['rules', 'model'].map((s) => [s, score(s, () => true, topK(s))])), hybrid: score('hybrid') },
   byPublisher: [...new Set(offers.map((o) => o.publisher))].map((pub) => ({ publisher: pub, ...Object.fromEntries(systems.map((s) => { const x = score(s, (o) => o.publisher === pub); return [s, { offers: x.offers, numbers: x.numbers, accuracy: x.accuracy, offersWrongFill: x.offersWrongFill }]; })) })),
   groups: Object.entries(offers.reduce((a, o) => ((a[o.group] = a[o.group] || []).push(o.id), a), {})).filter(([, ids]) => ids.length > 1).map(([g, ids]) => ({ group: g, offers: ids })),
+  // The model's current job: suggestions for numbers the default leaves unresolved (with the model available).
+  suggestions: (() => {
+    const sg = rows.filter((x) => x.cspan?.source === 'suggestion');
+    return { count: sg.length, right: sg.filter((x) => x.cspan.suggested === x.truth).length, wrongMoneyChanging: sg.filter((x) => x.cspan.suggested !== x.truth && KEY.includes(x.cspan.suggested)).length };
+  })(),
   hybridSources: rows.reduce((a, x) => ((a[x.hybrid.source] = (a[x.hybrid.source] || 0) + 1), a), {}),
   hybridAsked: rows.filter((x) => !x.hybrid.acc).map((x) => ({ offer: x.offer, number: x.text, truth: x.truth, hybrid: x.hybrid.role, source: x.hybrid.source, model: x.model.role, rules: x.rules.role })),
   hybridErrors: rows.filter((x) => x.hybrid.role !== x.truth).map((x) => ({ offer: x.offer, number: x.text, truth: x.truth, hybrid: x.hybrid.role, source: x.hybrid.source, filled: x.hybrid.acc, model: x.model.role, rules: x.rules.role })),
 };
 mkdirSync(new URL(`${outDir}/`, import.meta.url), { recursive: true });
 writeFileSync(new URL(`${outDir}/results.json`, import.meta.url), JSON.stringify(res, null, 1) + '\n');
-if (mode === 'dev3') {
+if (mode === 'dev3' || mode === 'test4') {
   const p = (v) => (v == null ? 'n/a' : `${(v * 100).toFixed(1)}%`);
   const n = res.set.numbersFound;
   const row = (name, x) => `| ${name} | ${Math.round(x.accuracy * n)}/${n}, ${p(x.accuracy)} | ${Math.round(x.coverage * n)}/${n}, ${p(x.coverage)} | ${p(x.acceptedAccuracy)} | ${Math.round(x.coverage * n) - Math.round((x.acceptedAccuracy ?? 0) * x.coverage * n)} | ${x.offersWrongFill} of ${x.offers} | ${x.offersAnyWrongAccepted} of ${x.offers} | ${x.offersFullyRight} of ${x.offers} | ${(x.questionsPerOffer * x.offers).toFixed(0)} | ${x.verdicts.wrong} of ${x.verdicts.givenOnThose} (reference has ${x.verdicts.truthVerdicts}); ${x.verdicts.givenWithoutReference} without a reference verdict |`;
   const A = res.ablation;
-  let md = `# Round 3 set rerun as development data for the round 7 default\n\nGenerated ${res.date} by \`node eval/run_hybrid.mjs dev3\`. This is **not a test**. The round 7 conservative default was chosen after seeing the round 3 results, and its reader fixes were written from the round 3 failure categories (percentage fees, net proceeds, ranges, totals). The frozen round 3 results in \`eval/external-v3/RESULTS.md\` are unchanged and remain the only test of the reader that was frozen for that set. Labels are mine (the builder's).\n\n`;
+  let md = mode === 'test4'
+    ? `# Fresh frozen test (round 4 set)\n\nGenerated ${res.date} by \`node eval/run_hybrid.mjs test4\`. The excerpts and labels in \`eval/external-v4/\` were committed before the reader was frozen (\`eval/external-v4/frozen.json\`), and this run refused to start unless every frozen file was unchanged. Labels are mine (the builder's).\n\n`
+    : `# Round 3 set rerun as development data for the round 7 default\n\nGenerated ${res.date} by \`node eval/run_hybrid.mjs dev3\`. This is **not a test**. The round 7 conservative default was chosen after seeing the round 3 results, and its reader fixes were written from the round 3 failure categories (percentage fees, net proceeds, ranges, totals). The frozen round 3 results in \`eval/external-v3/RESULTS.md\` are unchanged and remain the only test of the reader that was frozen for that set. Labels are mine (the builder's).\n\n`;
   md += `${res.set.offers} offers, ${res.set.publishers} publishers, ${n} numbers found, ${res.set.tagged} tagged loan terms. Verdicts use a fixed funding date of December 5, 2026, the date this harness has always used.\n\n`;
   md += `| Reader | Label accuracy (all numbers, including ones left for the user) | Labels accepted automatically | Accepted labels that are right | Incorrect accepted labels | Offers with at least one wrong automatic money-changing label (6 roles) | Offers with any incorrect accepted label (all roles) | Offers with every number accepted and right | Questions across the set | Wrong 35% verdicts |\n|---|---|---|---|---|---|---|---|---|---|\n`;
-  md += [['Keyword rules', A.rules], ['Original AI model', A.model], ['Structured rules alone', A.structured], ['Hybrid with the AI model off', A.nomodel], ['Round 3 hybrid (frozen policy, current reader code)', A.hybrid], ['Round 7 conservative default (what the app runs)', A.conservative]].map(([a, b]) => row(a, b)).join('\n') + '\n\n';
-  md += `"Structured rules alone" accepts every number its wording rules settle and nothing else. The round 7 default runs the same structured rules through the app's real path (document checks, charge settlement and categories); numbers no reader calls a money-changing term are kept out of the calculation, and the rest are left as suggestions for the user. A suggestion the user accepts is not counted here.\n`;
+  md += [['Keyword rules', A.rules], ['Original AI model', A.model], ['Structured rules alone', A.structured], ['Old hybrid with the AI model off (not the app\'s fallback)', A.nomodel], ['Round 3 hybrid (frozen policy, current reader code)', A.hybrid], ['Conservative default with the model (what the app runs)', A.conservative], ['Conservative default with the model unavailable (the app\'s fallback)', A.fallback]].map(([a, b]) => row(a, b)).join('\n') + '\n\n';
+  md += `"Structured rules alone" accepts every number its wording rules settle and nothing else. The round 7 default runs the same structured rules through the app's real path (document checks, charge settlement and categories); numbers no reader calls a money-changing term are kept out of the calculation, and the rest are left as suggestions for the user. A suggestion the user accepts is not counted here.\n\nRound 8 changes to this harness: the fallback row is the app's real path with the model unavailable (the conservative default with no model), and the old "hybrid with the AI model off" row is kept only for comparison with earlier rounds. The structured comparator now keeps its semantic metadata when verdicts are rebuilt. In round 8 the fallback was changed to ask about any dollar figure no explicit wording settles instead of keeping it out silently; that change was made while looking at this set, so the fallback row is development data too.\n`;
+  md += `\nSuggestions left for the user by the default with the model available: ${res.suggestions.count}; the suggested role matches my label for ${res.suggestions.right}; ${res.suggestions.wrongMoneyChanging} suggest a wrong money-changing role.\n`;
   writeFileSync(new URL(`${outDir}/RESULTS.md`, import.meta.url), md);
   console.log(md);
   process.exit(0);

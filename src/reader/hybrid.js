@@ -21,7 +21,7 @@
 import { ruleLabel, ruleCharge } from './rules.js';
 import { labelSpans, chargeText, predict } from './model.js';
 import { CHARGE_RULES } from '../legal/charges.js';
-import { settlementOf } from '../ui/extract.js';
+import { settlementOf, inclusionOf, chargeWindow } from '../ui/extract.js';
 
 export const KEY_ROLES = ['advance', 'payment', 'count', 'fee', 'addon', 'term'];
 const MONEY_ROLES = ['advance', 'payment', 'addon'];
@@ -48,13 +48,13 @@ const lc = (s) => s.toLowerCase();
 export const SEMANTIC_TYPES = [
   'loan_advance', 'scheduled_payment', 'payment_count', 'loan_term', 'contractual_rate', 'additional_fee',
   'stated_total_cost', 'stated_total_repayment', 'contingent_charge', 'regulatory_limit', 'cost_per_100', 'unresolved',
-  'net_proceeds', 'product_range', 'add_on_charge',
+  'net_proceeds', 'product_range', 'add_on_charge', 'included_charge',
 ];
 export const SEMANTIC_ROLE = {
   loan_advance: 'advance', scheduled_payment: 'payment', payment_count: 'count', loan_term: 'term', contractual_rate: 'rate',
   additional_fee: 'fee', stated_total_cost: 'other', stated_total_repayment: 'other', contingent_charge: 'other',
   regulatory_limit: 'other', cost_per_100: 'other', unresolved: null,
-  net_proceeds: 'other', product_range: 'other', add_on_charge: 'addon',
+  net_proceeds: 'other', product_range: 'other', add_on_charge: 'addon', included_charge: 'other',
 };
 const sem = (semantic, reason, meta = null, role = SEMANTIC_ROLE[semantic]) => ({ role, semantic, reason, meta: meta ? { ...meta, semantic } : { semantic } });
 
@@ -218,22 +218,25 @@ export function documentChecks(text, out) {
     const hit = adv.flatMap((a) => repay.filter((r) => r !== f && r !== a && Math.abs(a.value + f.value - r.value) < 0.005).map((r) => [a, r]))[0];
     if (!hit) continue;
     const [a, r] = hit;
-    // Arithmetic equality does not establish that a fee is inside the repayment. "Paid separately", "on top" or
-    // "deducted" keep it a charge; only explicit inclusion wording moves it inside the repayment.
+    // Arithmetic equality does not establish that a fee is inside the repayment. Only this fee's own clause counts,
+    // negation is resolved first ("does not include"), and "paid separately", "on top" or "deducted" keep it a charge.
     const how = settlementOf(text, f);
-    // "the fee is $42, so you repay $342" binds the fee and the repayment in one sentence; that counts as wording.
-    const sent = sentenceOf(text, f);
-    const sameSentence = sentenceOf(text, r) === sent;
-    const explicit = how === 'included_in_payments' || (how === 'unknown' && (INCLUDED_WORDS.test(sent) || (sameSentence && CONSEQUENCE_WORDS.test(sent))));
+    const inc = inclusionOf(text, f);
+    const sameSentence = sentenceOf(text, r) === sentenceOf(text, f);
+    const explicit = inc === 'included' || (inc === null && how === 'unknown' && sameSentence && CONSEQUENCE_WORDS.test(chargeWindow(text, f)));
     if (!explicit) {
       f.meta = { ...(f.meta || {}), arithmeticFit: r.text };
-      f.reason = `${f.reason || ''} The figures ${a.text} + ${f.text} = ${r.text} would also fit a cost already inside the repayment, but the offer does not say so, so it stays a separate charge until you say how it is paid.`.trim();
+      const why = inc === 'excluded'
+        ? 'The offer says this fee is not included'
+        : inc === 'conflict' ? 'The offer says both that this fee is included and that it is not' : 'The offer does not say this fee is included';
+      f.reason = `${f.reason || ''} ${why}, so it stays a separate charge until you say how it is paid, even though ${a.text} + ${f.text} = ${r.text}.`.trim();
       continue;
     }
+    // Provenance: this is a charge the offer places inside its repayment, not a stated total cost of borrowing.
     Object.assign(f, {
-      role: 'other', semantic: 'stated_total_cost', confidence: 0.95, accepted: true, source: 'document',
-      meta: { total: 'cost', semantic: 'stated_total_cost', includedIn: r.text },
-      reason: `The offer says this cost is included, and its figures agree: ${a.text} + ${f.text} = ${r.text}. So ${f.text} is already inside the repayment, not an extra fee to add again.`,
+      role: 'other', semantic: 'included_charge', confidence: 0.95, accepted: true, source: 'document',
+      meta: { semantic: 'included_charge', includedIn: r.text },
+      reason: `The offer says this fee is included, and its figures agree: ${a.text} + ${f.text} = ${r.text}. So ${f.text} is already inside the repayment, not an extra fee to add again.`,
     });
   }
   const pays = money.filter((s) => s.role === 'payment' && s.accepted && s.meta?.total !== 'repay');
@@ -324,6 +327,11 @@ export function conservativeDecide(text, spans, model) {
       return { ...s, role: key, semantic: 'unresolved', confidence: m && m.role === key ? m.confidence : kw.confidence, accepted: false, source: 'suggestion', suggested: key, reason: 'No explicit loan wording settles this number, so nothing is filled in. The readings are suggestions; the number enters the calculation only when you choose a label.', meta: null, readings };
     }
     const role = m ? (m.role === kw.role && fitsKind(m.role, s) ? m.role : 'other') : fitsKind(kw.role, s) ? kw.role : 'other';
+    // With the model unavailable only the keyword rules remain, and they cannot tell a stray dollar figure from a missed
+    // fee or loan amount. A dollar figure nothing settles is asked about instead of silently kept out.
+    if (!m && s.kind === 'money') {
+      return { ...s, role, semantic: 'unresolved', confidence: kw.confidence, accepted: false, source: 'suggestion', suggested: role, reason: 'The model is unavailable and no explicit loan wording settles this dollar figure, so the app asks what it is before using or leaving it out.', meta: null, readings };
+    }
     return { ...s, role, semantic: role === 'rate' ? 'contractual_rate' : 'unresolved', confidence: 0.6, accepted: true, source: 'kept-out', reason: 'No reader calls this a loan term that changes the money, so it stays out of the calculation.', meta: null, readings };
   });
   return documentChecks(text, out);

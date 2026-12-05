@@ -63,7 +63,7 @@
    "questionsPerOffer": 1.2352941176470589,
    "verdicts": {
     "truthVerdicts": 15,
-    "givenOnThose": 6,
+    "givenOnThose": 7,
     "wrong": 0,
     "givenWithoutReference": 3
    }
@@ -160,7 +160,7 @@
    "questionsPerOffer": 1.2352941176470589,
    "verdicts": {
     "truthVerdicts": 15,
-    "givenOnThose": 6,
+    "givenOnThose": 7,
     "wrong": 0,
     "givenWithoutReference": 3
    }
@@ -169,6 +169,25 @@
    "offers": 34,
    "numbers": 183,
    "accuracy": 0.819672131147541,
+   "coverage": 0.8087431693989071,
+   "acceptedAccuracy": 0.9256756756756757,
+   "offersWrongFill": 4,
+   "offersAnyWrongAccepted": 6,
+   "offersFullyRight": 12,
+   "offersAskedNoWrong": 17,
+   "offersRightNoQuestions": 13,
+   "questionsPerOffer": 1.0294117647058822,
+   "verdicts": {
+    "truthVerdicts": 15,
+    "givenOnThose": 10,
+    "wrong": 0,
+    "givenWithoutReference": 0
+   }
+  },
+  "fallback": {
+   "offers": 34,
+   "numbers": 183,
+   "accuracy": 0.8469945355191257,
    "coverage": 0.8087431693989071,
    "acceptedAccuracy": 0.9256756756756757,
    "offersWrongFill": 4,
@@ -258,7 +277,7 @@
    "questionsPerOffer": 1.2352941176470589,
    "verdicts": {
     "truthVerdicts": 15,
-    "givenOnThose": 6,
+    "givenOnThose": 7,
     "wrong": 0,
     "givenWithoutReference": 3
    }
@@ -377,7 +396,7 @@
    "questionsPerOffer": 1.2352941176470589,
    "verdicts": {
     "truthVerdicts": 15,
-    "givenOnThose": 6,
+    "givenOnThose": 7,
     "wrong": 0,
     "givenWithoutReference": 3
    }
@@ -824,6 +843,11 @@
    ]
   }
  ],
+ "suggestions": {
+  "count": 35,
+  "right": 13,
+  "wrongMoneyChanging": 22
+ },
  "hybridSources": {
   "structured": 125,
   "structured-check": 18,

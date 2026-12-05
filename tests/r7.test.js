@@ -56,7 +56,7 @@ test('R7 1A: matching arithmetic with no wording keeps the fee and asks how it i
   const o = await offerFrom(t);
   assert.equal(o.fields.charges.length, 1);
   assert.equal(o.fields.charges[0].settlement, 'unknown');
-  assert.match(pick(o.labelled, '$200').reason, /does not say so/);
+  assert.match(pick(o.labelled, '$200').reason, /does not say this fee is included/);
   markAllReviewed(o);
   assert.ok(confirmationBlockers(o).some((b) => /Say how the/.test(b)));
 });

@@ -5,7 +5,7 @@ import { ROLE_LABEL } from '../reader/roles.js';
 import { CHARGE_RULES } from '../legal/charges.js';
 import { REVIEW_STATUS } from '../legal/sources.js';
 import { SETTLEMENTS } from './extract.js';
-import { reviewItems, isReviewed, chargeKey, confirmationStatus, CONFLICT_STATUS } from './confirm.js';
+import { reviewItems, isReviewed, chargeKey, confirmationStatus, CONFLICT_STATUS, scopedVerdict } from './confirm.js';
 import { checkStatedTotals } from './extract.js';
 
 const SETTLE = Object.fromEntries(SETTLEMENTS);
@@ -24,7 +24,7 @@ export function buildReport(offers, { mask = true, includeText = false, date = n
       ? `<p><strong>Confirmation status: ${CONFLICT_STATUS}.</strong> The user kept figures that do not match the offer: ${conflictRows.map((t) => `stated ${t.kind === 'repay' ? 'total repayment' : t.kind === 'cost' ? 'cost of borrowing' : 'cash received'} ${esc(money(t.stated))}, figures give ${esc(money(t.calculated))}`).join('; ')}.</p>`
       : r.provisional
       ? `<p><strong>Confirmation status: Provisional.</strong> The figures for Offer ${o.id} had not been confirmed when this report was prepared.</p>`
-      : `<p><strong>Confirmation status: Confirmed.</strong> The user ticked the loan amount, the payment schedule and each charge as checked against the offer. That records a review; it does not independently verify the reading, and it is not a legal certification.</p>`;
+      : `<p><strong>Confirmation status: Confirmed by you.</strong> The user ticked the loan amount, the payment schedule and each charge as checked against the offer. That records a review; it does not independently verify the reading, and it is not a legal certification.</p>`;
     h += `<p><strong>Funding assumptions:</strong> headline figures use days divided by 365 with funding on ${esc(o.input.fundingStart)}${o.input.frequency === 'single' ? ` and one payment ${esc(String(o.input.termDays))} days later` : ''}. The range also tests ${o.input.frequency === 'single' ? 'actual/actual' : 'equal periods and actual/actual'} and every funding date for the next 365 days.</p>`;
     if (includeText) h += `<p><strong>Offer text${mask ? ' (personal details the masker recognized are hidden)' : ' (included as entered)'}:</strong> ${esc(m(o.text))}</p>`;
     else h += `<p>Offer text was left out of this report.</p>`;
@@ -37,6 +37,8 @@ export function buildReport(offers, { mask = true, includeText = false, date = n
       h += `<tr><td>${esc(label)}</td><td>${esc(k === 'frequency' ? o.input.frequency : k === 'count' ? o.input[k] : money(o.input[k]))}</td><td>${src}</td><td>${checked(k === 'advance' ? 'advance' : 'schedule')}</td></tr>`;
     }
     h += `</tbody></table>`;
+    const inside = o.fields?.included || [];
+    if (inside.length) h += `<p><strong>Already inside the repayment (not added again):</strong> ${inside.map((c) => `${esc(m(c.name || 'cost'))} ${money(c.amount)}, which the offer says is included in ${esc(c.inside)}`).join('; ')}. This is a charge the offer places inside its payments, not a stated total cost of borrowing.</p>`;
     if (r.charges.lines.length) {
       h += `<table><thead><tr><th>Charge</th><th>Amount</th><th>Category</th><th>How it is paid</th><th>Placement</th><th>Checked against the offer</th><th>Basis</th></tr></thead><tbody>`;
       for (const l of r.charges.lines) {
@@ -53,7 +55,7 @@ export function buildReport(offers, { mask = true, includeText = false, date = n
     } else {
       h += `<p><strong>Cash in hand:</strong> ${money(sc.without.cash)}. <strong>Total repaid:</strong> ${money(sc.without.repaid)}. <strong>All-in cost of borrowing:</strong> ${money(sc.without.cost)}.</p>`;
     }
-    h += `<p><strong>Statutory APR estimate:</strong> ${r.point.out.aprs.map(r.fmt).join(', ')}${r.point.in ? ` with the unclassified add-ons left out, ${r.point.in.aprs.map(r.fmt).join(', ')} with them in` : ''} (days divided by 365, funded ${o.input.fundingStart}). Range over ${r.grid.count} tested scenarios: ${r.grid.min != null ? `${r.fmt(r.grid.min)} to ${r.fmt(r.grid.max)}` : 'n/a'}. Grid result: ${esc(r.gridText)}.</p>`;
+    h += `<p><strong>Statutory APR estimate:</strong> ${r.point.out.aprs.map(r.fmt).join(', ')}${r.point.in ? ` with the unclassified add-ons left out, ${r.point.in.aprs.map(r.fmt).join(', ')} with them in` : ''} (days divided by 365, funded ${o.input.fundingStart}). Range over ${r.grid.count} tested scenarios: ${r.grid.min != null ? `${r.fmt(r.grid.min)} to ${r.fmt(r.grid.max)}` : 'n/a'}. Grid result: ${esc(scopedVerdict(o, r.gridText))}${/\.$/.test(scopedVerdict(o, r.gridText)) ? '' : '.'}</p>`;
     h += `<p><strong>Method:</strong> cash flows with the credit advanced (${money(r.charges.aprOffer.received)}) at time 0 and each payment at its time in years; the effective annual rate i solves the equation of value; APR = 12 × ((1 + i)^(1/12) − 1). Grid: equal periods; days ÷ 365 and actual/actual for every funding date from ${o.input.fundingStart} for 365 days; each unclassified add-on in and out.</p>`;
     h += `<p><strong>Which borrowing-cost rule may apply:</strong> ${esc(r.legal.reason)}${r.legal.missing.length ? ` Missing: ${esc(r.legal.missing.join('; '))}.` : ''} Sources: ${r.legal.sources.map((s) => `<a href="${s.url}">${esc(s.title)}</a>`).join('; ')}.</p>`;
     if (r.payday) {

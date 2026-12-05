@@ -6,7 +6,7 @@ import { PAYDAY_CONDITIONS, PAYDAY_CHARGE_GROUPS } from '../legal/path.js';
 import { REVIEW_STATUS } from '../legal/sources.js';
 import { extractFields, checkStatedTotals, SETTLEMENTS } from './extract.js';
 import { compute, money, validateInput } from './compute.js';
-import { confirmationBlockers, confirmButtonState, tryConfirm, reviewItems, isReviewed, markReviewed, chargeKey, totalsSig, confirmationStatus, CONFLICT_STATUS } from './confirm.js';
+import { confirmationBlockers, confirmButtonState, tryConfirm, reviewItems, isReviewed, markReviewed, chargeKey, totalsSig, confirmationStatus, CONFLICT_STATUS, scopedVerdict } from './confirm.js';
 import { SAMPLES, SAMPLE_FUNDING } from './samples.js';
 import { buildReport } from './report.js';
 import { redactionPreview } from './mask.js';
@@ -24,29 +24,47 @@ state.confirmationBlockers = confirmationBlockers;
 
 $('#reviewStatus').textContent = REVIEW_STATUS;
 
-// ---------- model loading (the engine and manual form work before this finishes) ----------
+// ---------- model loading (the engine, the rules reader and the manual form work before this finishes) ----------
+const MODEL_TIMEOUT_MS = 120000;
+let modelSettled;
+const modelDone = new Promise((r) => { modelSettled = r; });
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('model load timed out')), ms))]);
+function modelBadge() {
+  const badge = $('#badge-model');
+  if (state.model) {
+    badge.textContent = state.modelCached ? 'Model ready offline (suggestions only)' : 'Model: ready on this device (suggestions only)';
+    badge.classList.add('ok');
+  }
+}
 async function loadModel() {
   const badge = $('#badge-model');
+  const retry = $('#retryModel');
+  if (retry) retry.hidden = true;
+  badge.textContent = 'Model: loading; the calculator works now';
+  badge.classList.remove('ok');
   let lastErr;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const heads = await (await fetch(new URL('../../models/heads.json', import.meta.url))).json();
-      const { loadEmbedder } = await import('./embedder.js');
-      const embed = await loadEmbedder();
-      await embed(['warm up']);
-      state.heads = heads;
-      state.model = embed;
-      badge.textContent = 'Model: ready on this device (suggestions only)';
-      badge.classList.add('ok');
-      // Re-read offers labelled before the model was ready, unless the user has already answered or edited
-      // something: their work is kept, and they can press Read again to use the model.
+      await withTimeout((async () => {
+        const heads = await (await fetch(new URL('../../models/heads.json', import.meta.url))).json();
+        const { loadEmbedder } = await import('./embedder.js');
+        const embed = await loadEmbedder();
+        await embed(['warm up']);
+        state.heads = heads;
+        state.model = embed;
+      })(), MODEL_TIMEOUT_MS);
+      modelBadge();
+      // Re-read offers labelled before the model was ready, unless the user has already answered, edited or is
+      // typing in something: their work is kept, and they can press Read again to use the model.
       let kept = false;
       for (const id of Object.keys(state.offers)) {
         const o = state.offers[id];
         if (o.source !== 'rules') continue;
-        if (o.touched) { o.modelReady = true; kept = true; } else await read(id);
+        const busy = document.activeElement && document.activeElement.closest?.("#forms");
+        if (o.touched || busy) { o.modelReady = true; kept = true; } else await read(id, { sample: o.sample });
       }
       if (kept) renderForms();
+      modelSettled(true);
       return;
     } catch (e) {
       lastErr = e;
@@ -54,8 +72,14 @@ async function loadModel() {
     }
   }
   console.error(lastErr);
-  badge.textContent = 'Model: unavailable, using keyword rules';
+  badge.textContent = 'Model unavailable; rules-only reader active';
+  if (retry) retry.hidden = false;
+  modelSettled(false);
 }
+$('#retryModel')?.addEventListener('click', async () => {
+  await loadModel();
+  if (state.model) navigator.serviceWorker?.controller?.postMessage('info');
+});
 
 // ---------- reading ----------
 async function label(text) {
@@ -192,7 +216,9 @@ function guide(o) {
   const ch = i.charges || [];
   h += row('Are there additional charges?', ch.length
     ? ch.map((c) => `<strong>${esc(c.name || 'Charge')}</strong>: ${c.amountType === 'percentage' ? `${c.percent}%` : money(c.amount)}${c.timing === 'per_payment' ? ' per payment' : ' up front'}`).join('<br>')
-    : 'None found in the text. Check your offer for any fee paid separately, at signing or taken off the top, and use "Add a missed charge" below if there is one.');
+    : f.included?.length
+      ? 'No separate charge to add. The fee shown under "Already inside the repayment" is counted once, inside the payments. If your offer has another fee paid separately, at signing or taken off the top, use "Add a missed charge" below.'
+      : 'None found in the text. Check your offer for any fee paid separately, at signing or taken off the top, and use "Add a missed charge" below if there is one.');
   if (f.included?.length) h += row('Already inside the repayment', f.included.map((c) => `${esc(c.name || 'Cost')} ${money(c.amount)}: the offer says it is included and its figures agree with ${esc(c.inside)}, so it is not added again.`).join('<br>'), f.included.map((c) => rv(`i${c.span?.start ?? c.name}`)).join(''));
   if (f.contingent?.length) h += row('Only if something goes wrong', f.contingent.map((c) => `${esc(c.name || 'Charge')} ${money(c.amount)}`).join('<br>'), '<p class="fine">Charges such as NSF, late or deferral fees are not part of the scheduled cost, so they are left out of these figures. They are listed here so you know about them.</p>');
   ch.forEach((c, n) => {
@@ -476,7 +502,7 @@ function resultCard(o) {
   const payday14 = r.legal.test === 'payday14';
   h += `<div class="figure${above && !payday14 ? ' alert' : ''}"><h3>${payday14 ? 'Informational APR estimate' : 'Statutory APR estimate'}</h3>${payday14 ? '<p class="fine">For this payday loan the $14 per $100 cost test below is the rule that applies, not the 35% line. The APR is shown for information only.</p>' : ''}<p class="big" data-testid="apr-${o.id}">${r.point.out.aprs.map(r.fmt).join(' / ') || 'no rate'}${r.point.in ? ` to ${r.point.in.aprs.map(r.fmt).join(' / ')}` : ''}</p>`;
   if (r.point.in) h += `<p class="fine">${r.point.out.aprs.map(r.fmt).join(', ')} with ${esc(tog)} left out, ${r.point.in.aprs.map(r.fmt).join(', ')} with it in.</p>`;
-  h += `<p class="verdict" data-testid="verdict-${o.id}">${esc(r.legal.test === 'apr35' ? r.gridText : r.legal.test === 'insufficient' ? `If the 35% test applies: ${r.gridText.charAt(0).toLowerCase()}${r.gridText.slice(1)}` : 'No 35% verdict: see the test that applies below')}</p><p class="fine">${esc(rangeTxt)}</p></div>`;
+  h += `<p class="verdict" data-testid="verdict-${o.id}">${esc(r.legal.test === 'apr35' ? scopedVerdict(o, r.gridText) : r.legal.test === 'insufficient' ? `If the 35% test applies: ${r.gridText.charAt(0).toLowerCase()}${r.gridText.slice(1)}` : 'No 35% verdict: see the test that applies below')}</p><p class="fine">${esc(rangeTxt)}</p></div>`;
   h += `<div class="figure"><h3>All-in cost of borrowing</h3><p class="big" data-testid="cost-${o.id}">${money(sc.with ? sc.with.cost : sc.without.cost)}</p><p class="fine">${sc.with ? `${money(sc.without.cost)} without ${esc(tog)}. ` : ''}Everything you pay beyond the cash you get, including add-ons you take.</p></div>`;
   if (r.payday) {
     const over = r.payday.with ? !r.payday.without.within || !r.payday.with.within : !r.payday.within;
@@ -590,26 +616,35 @@ async function fillCache(version, files) {
     }
   }
 }
+// Offline readiness has two parts. The calculator and rules reader are cached first, straight away. The model and
+// its runtime are cached only after the model has loaded, so a slow model never holds the calculator back.
 function startOffline() {
-if ('serviceWorker' in navigator) {
+  if (!('serviceWorker' in navigator)) { $('#badge-offline').textContent = 'Offline: not available in this browser'; return; }
   navigator.serviceWorker.register(new URL('../../sw.js', import.meta.url), { scope: new URL('../../', import.meta.url).pathname }).then(async (reg) => {
     const worker = () => navigator.serviceWorker.controller || reg.active;
     const ask = () => worker()?.postMessage('status');
     let filling = false;
+    let passes = 0;
     navigator.serviceWorker.addEventListener('message', async (e) => {
       if (e.data?.type === 'info' && !filling) {
         filling = true;
-        await fillCache(e.data.version, e.data.files);
-        filling = false;
+        await fillCache(e.data.version, e.data.core || e.data.files);
         ask();
+        if (e.data.model && await modelDone && state.model) { await fillCache(e.data.version, e.data.model); ask(); }
+        filling = false;
       }
       if (e.data?.type !== 'status') return;
       const b = $('#badge-offline');
-      if (e.data.cached >= e.data.total) { b.textContent = 'Offline ready'; b.classList.add('ok'); } else setTimeout(() => worker()?.postMessage('info'), 3000);
+      const coreDone = e.data.core != null ? e.data.core >= e.data.coreTotal : e.data.cached >= e.data.total;
+      if (coreDone) { b.textContent = 'Calculator ready offline'; b.classList.add('ok'); }
+      if (e.data.model != null && e.data.model >= e.data.modelTotal) { state.modelCached = true; modelBadge(); }
+      const modelWanted = state.model && !state.modelCached;
+      if ((!coreDone || modelWanted) && passes++ < 10) setTimeout(() => worker()?.postMessage('info'), 3000);
+      else if (!coreDone) b.textContent = 'Offline: some files did not download; reload to try again';
     });
     await navigator.serviceWorker.ready;
     worker()?.postMessage('info');
   }).catch(() => { $('#badge-offline').textContent = 'Offline: not available'; });
 }
-}
-loadModel().finally(startOffline);
+startOffline();
+loadModel();

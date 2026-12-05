@@ -55,6 +55,10 @@ try {
   await b.waitFor(`document.querySelector('#badge-model').textContent.includes('ready')`, 120000);
   const coldMs = Date.now() - t0;
   check('model loads from the site itself', true, `${coldMs} ms to ready`);
+  // The model-ready re-read of a sample read by the rules keeps the sample's documented funding date.
+  await b.waitFor(`window.__aprx.offers.A?.source === 'model'`, 20000);
+  const reFund = await b.evaluate(`window.__aprx.offers.A.input.fundingStart + ' ' + window.__aprx.offers.A.sample`);
+  check('the model-ready re-read keeps the sample funded December 15, 2026', reFund === '2026-12-15 true', reFund);
   // The browser's vector for a fixed text must match the one the heads were trained on.
   const { embed } = await import('../../tools/embed_node.mjs');
   const [nodeVec] = await embed(['Borrow [AMOUNT] today.']);
@@ -201,7 +205,7 @@ try {
   await b.evaluate(`document.querySelector('[data-confirm="A"]').click(), true`);
   await b.waitFor(`/Confirmed by you/.test(document.querySelector('[data-testid="status-A"]')?.textContent || '')`, 5000).catch(() => {});
   const repHtml = await b.evaluate(`document.querySelector('#report').innerHTML`);
-  check('report of a reviewed offer says Confirmed and records each check', /Confirmation status: Confirmed\./.test(repHtml) && !/<td>No<\/td>/.test(repHtml) && /<td>Yes<\/td>/.test(repHtml), repHtml.replace(/<[^>]+>/g, ' ').slice(0, 160));
+  check('report of a reviewed offer says Confirmed and records each check', /Confirmation status: Confirmed by you\./.test(repHtml) && !/<td>No<\/td>/.test(repHtml) && /<td>Yes<\/td>/.test(repHtml), repHtml.replace(/<[^>]+>/g, ' ').slice(0, 160));
   await b.send('Emulation.setEmulatedMedia', { media: 'print' });
   await b.evaluate(`window.scrollTo(0, 0), true`);
   await shot('6-report');
@@ -224,8 +228,10 @@ try {
   check('no request leaves the site origin', foreign.length === 0, foreign.slice(0, 3).join(' '));
 
   // Offline: reload with the network cut and run Offer A again.
-  await b.waitFor(`document.querySelector('#badge-offline').textContent === 'Offline ready'`, 60000);
-  check('service worker reports offline ready', true);
+  await b.waitFor(`document.querySelector('#badge-offline').textContent === 'Calculator ready offline'`, 60000);
+  check('calculator reports ready offline', true);
+  await b.waitFor(`document.querySelector('#badge-model').textContent.startsWith('Model ready offline')`, 90000);
+  check('model reports ready offline as a separate state', true);
   await b.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   await b.send('Page.reload', { ignoreCache: false });
   await b.waitFor(`document.readyState === 'complete' && !!document.querySelector('#readA')`, 20000);
@@ -303,8 +309,15 @@ try {
   await b.evaluate(`document.querySelector('[data-offer="A"] [data-confirm]').click(), true`);
   const keptStatus = await b.evaluate(`document.querySelector('[data-testid="status-A"]')?.textContent || ''`);
   check('the result says "User-selected figures; stated total still conflicts"', /User-selected figures; stated total still conflicts/.test(keptStatus), keptStatus);
+  const scoped = await text('[data-testid="verdict-A"]');
+  check('the 35% conclusion is scoped to the selected figures while the total conflicts', /^For your selected figures only: .*The offer's stated total still conflicts\.$/.test(scoped), scoped);
   await b.evaluate(`document.querySelector('#results').scrollIntoView(), true`);
   await shot('5-conflict');
+  // "does not include a $200 administration fee" keeps the fee and asks how it is paid.
+  await b.evaluate(`document.querySelector('#textA').value = 'Borrow $1,000. Make 12 monthly payments of $100. Total of payments: $1,200, which does not include a $200 administration fee.', document.querySelector('#readA').click(), true`);
+  await b.waitFor(`window.__aprx.offers.A.text.includes('does not include') && !!window.__aprx.offers.A.fields`, 10000);
+  const neg = JSON.parse(await b.evaluate(`JSON.stringify({ charges: window.__aprx.offers.A.input.charges.map(c => [c.amount, c.settlement]), included: window.__aprx.offers.A.fields.included.length, blockers: window.__aprx.confirmationBlockers(window.__aprx.offers.A) })`));
+  check('"does not include a $200 fee" keeps the fee as a charge and asks how it is paid', neg.included === 0 && neg.charges.length === 1 && neg.charges[0][0] === 200 && neg.charges[0][1] === 'unknown' && neg.blockers.some((x) => /Say how the administration fee is paid/i.test(x)), JSON.stringify(neg));
 
   check('no console errors', consoleErrors.length === 0, consoleErrors.slice(0, 3).join(' | ') + (consoleErrors.length ? ` [failed requests: ${failedReqs.slice(0, 4).join(', ')}]` : ''));
 } catch (e) {

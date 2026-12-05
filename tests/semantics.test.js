@@ -20,7 +20,7 @@ const fakeModel = (text, labels) => findNumbers(text).map((s) => ({ ...s, ...(la
 const pick = (out, t) => out.find((s) => s.text === t);
 
 test('every semantic type maps back to an evaluation label', () => {
-  assert.equal(SEMANTIC_TYPES.length, 15);
+  assert.equal(SEMANTIC_TYPES.length, 16);
   assert.equal(SEMANTIC_ROLE.net_proceeds, 'other');
   assert.equal(SEMANTIC_ROLE.product_range, 'other');
   for (const t of SEMANTIC_TYPES) assert.ok(t in SEMANTIC_ROLE, t);
@@ -75,8 +75,10 @@ test('"the fee is $42, so you repay $342": the offer\'s own arithmetic shows the
   const out = decide(t, findNumbers(t), fakeModel(t, { '$300': { role: 'advance', confidence: 0.9 }, '$42': { role: 'fee', confidence: 0.9 }, '$342': { role: 'payment', confidence: 0.9 } }));
   const fee = pick(out, '$42');
   assert.equal(fee.role, 'other');
-  assert.equal(fee.semantic, 'stated_total_cost');
+  // Round 8: an included fee is labelled as an included charge, not as a stated total cost of borrowing.
+  assert.equal(fee.semantic, 'included_charge');
   assert.equal(fee.source, 'document');
+  assert.equal(fee.meta.total, undefined);
   assert.match(fee.reason, /\$300 \+ \$42 = \$342/);
   const f = extractFields(t, out);
   assert.equal(f.charges.length, 0, 'not added again as a fee');
