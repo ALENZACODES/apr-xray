@@ -1,6 +1,6 @@
 {
  "base": "https://alenza.dev/apr-xray/",
- "date": "2026-12-05T20:44:57.031Z",
+ "date": "2026-12-05T21:54:27.785Z",
  "results": [
   {
    "name": "page loads",
@@ -20,7 +20,12 @@
   {
    "name": "model loads from the site itself",
    "ok": true,
-   "detail": "3895 ms to ready"
+   "detail": "3701 ms to ready"
+  },
+  {
+   "name": "the model-ready re-read keeps the sample funded December 15, 2026",
+   "ok": true,
+   "detail": "2026-12-15 true"
   },
   {
    "name": "browser embedding matches the training embedding",
@@ -188,7 +193,12 @@
    "detail": ""
   },
   {
-   "name": "service worker reports offline ready",
+   "name": "calculator reports ready offline",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "model reports ready offline as a separate state",
    "ok": true,
    "detail": ""
   },
@@ -253,6 +263,16 @@
    "detail": "User-selected figures; stated total still conflicts. You kept figures that do not match a total stated in the offer, so treat this result with care."
   },
   {
+   "name": "the 35% conclusion is scoped to the selected figures while the total conflicts",
+   "ok": true,
+   "detail": "For your selected figures only: not above 35% under any assumption tested. The offer's stated total still conflicts."
+  },
+  {
+   "name": "\"does not include a $200 fee\" keeps the fee as a charge and asks how it is paid",
+   "ok": true,
+   "detail": "{\"charges\":[[200,\"unknown\"]],\"included\":0,\"blockers\":[\"Say how the Administration fee is paid: taken off the advance, paid on top, already in the payments, or only if something goes wrong\",\"Tick that you checked the amount borrowed against your offer\",\"Tick that you checked the payment schedule against your offer\",\"Tick that you checked the Administration fee against your offer\"]}"
+  },
+  {
    "name": "no console errors",
    "ok": true,
    "detail": ""
@@ -279,8 +299,8 @@
   "https://alenza.dev/apr-xray/src/reader/rules.js",
   "https://alenza.dev/apr-xray/src/reader/model.js",
   "https://alenza.dev/apr-xray/src/engine/apr.js",
-  "https://alenza.dev/apr-xray/src/engine/grid.js",
   "https://alenza.dev/apr-xray/src/engine/dates.js",
+  "https://alenza.dev/apr-xray/src/engine/grid.js",
   "https://alenza.dev/apr-xray/models/heads.json",
   "https://alenza.dev/apr-xray/src/ui/embedder.js",
   "https://alenza.dev/apr-xray/vendor/ort.wasm.min.mjs",
@@ -288,10 +308,10 @@
   "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4=",
   "https://alenza.dev/apr-xray/models/Xenova/all-MiniLM-L6-v2/tokenizer.json",
   "https://alenza.dev/apr-xray/models/Xenova/all-MiniLM-L6-v2/onnx/model_quantized.onnx",
-  "https://alenza.dev/apr-xray/vendor/ort-wasm-simd-threaded.mjs",
-  "https://alenza.dev/apr-xray/vendor/ort-wasm-simd-threaded.wasm",
   "https://alenza.dev/apr-xray/index.html",
   "https://alenza.dev/apr-xray/judges.html",
+  "https://alenza.dev/apr-xray/vendor/ort-wasm-simd-threaded.mjs",
+  "https://alenza.dev/apr-xray/vendor/ort-wasm-simd-threaded.wasm",
   "chrome-extension://ocbcgldcgconaapimbdehkoadpjodhdk/inline/injected.js"
  ]
 }
