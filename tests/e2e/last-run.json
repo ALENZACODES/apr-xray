@@ -1,6 +1,6 @@
 {
  "base": "https://alenza.dev/apr-xray/",
- "date": "2026-12-05T21:54:27.785Z",
+ "date": "2026-12-06T17:25:18.127Z",
  "results": [
   {
    "name": "page loads",
@@ -20,7 +20,7 @@
   {
    "name": "model loads from the site itself",
    "ok": true,
-   "detail": "3701 ms to ready"
+   "detail": "2547 ms to ready"
   },
   {
    "name": "the model-ready re-read keeps the sample funded December 15, 2026",
@@ -80,7 +80,7 @@
   {
    "name": "key figures show cash, repayment and cost from one scenario",
    "ok": true,
-   "detail": "You receive$3,000You repay$5,928Borrowing cost$2,928"
+   "detail": "You receive$3,000You repay$5,928Borrowing cost, with Loan Protection Plan$2,928"
   },
   {
    "name": "the scenario count sits in the workings, not the key figures",
@@ -150,7 +150,12 @@
   {
    "name": "comparison: B costs $657 less",
    "ok": true,
-   "detail": "Offer B costs $657 less to borrow than Offer A, add-ons left out."
+   "detail": "Add-ons left out: Offer B costs $657 less to borrow than Offer A."
+  },
+  {
+   "name": "comparison says add-ons are left out of the $657 and shows the with-add-ons costs",
+   "ok": true,
+   "detail": "Add-ons left out: Offer B costs $657 less to borrow than Offer A. | With add-ons included: Offer A costs $2,928; Offer B costs $1,959."
   },
   {
    "name": "redaction preview masks the name and account number",
@@ -160,7 +165,7 @@
   {
    "name": "report omits offer text by default",
    "ok": true,
-   "detail": "APR X-Ray audit reportPrepared 2026-12-05 in the browser. Estimate and general information, not legal or financial advice. Draft decision tables dated December 4, 2026. Not independently reviewed by a"
+   "detail": "APR X-Ray audit reportPrepared 2026-12-06 in the browser. Estimate and general information, not legal or financial advice. Draft decision tables dated December 4, 2026. Not independently reviewed by a"
   },
   {
    "name": "report masks names and account numbers when offer text is included",
@@ -170,7 +175,7 @@
   {
    "name": "report of a reviewed offer says Confirmed and records each check",
    "ok": true,
-   "detail": " APR X-Ray audit report  Prepared 2026-12-05 in the browser. Estimate and general information, not legal or financial advice. Draft decision tables dated Decemb"
+   "detail": " APR X-Ray audit report  Prepared 2026-12-06 in the browser. Estimate and general information, not legal or financial advice. Draft decision tables dated Decemb"
   },
   {
    "name": "axe: no WCAG 2.1 A/AA violations",
@@ -273,6 +278,21 @@
    "detail": "{\"charges\":[[200,\"unknown\"]],\"included\":0,\"blockers\":[\"Say how the Administration fee is paid: taken off the advance, paid on top, already in the payments, or only if something goes wrong\",\"Tick that you checked the amount borrowed against your offer\",\"Tick that you checked the payment schedule against your offer\",\"Tick that you checked the Administration fee against your offer\"]}"
   },
   {
+   "name": "\"$200 fee, including tax, is paid at signing\" is paid on top: borrowing cost $400, confirmed by you",
+   "ok": true,
+   "detail": "{\"charges\":[[200,\"paid_separately\"]],\"included\":0,\"cost\":400,\"status\":\"Confirmed by you. You ticked the loan amount, the payment schedule and each charge as checked against your offer. That records your review; it does not prove the reading is right.\"}"
+  },
+  {
+   "name": "contradictory fee wording: after choosing \"paid on top\", ordinary confirmation is still refused",
+   "ok": true,
+   "detail": "{\"clash0\":{\"says\":[\"conflict\"],\"settle\":[\"unknown\"]},\"clash1\":{\"disabled\":true,\"label\":\"Confirm these figures\",\"blockers\":[\"The offer's fee wording still conflicts. Select an interpretation and keep that fee-conflict status on the result\"]}}"
+  },
+  {
+   "name": "contradictory fee wording: the result keeps \"fee wording still conflicts\" and costs $400 once paid on top",
+   "ok": true,
+   "detail": "{\"cost\":400,\"fee\":\"User-selected fee treatment; the offer's fee wording still conflicts. Both fee statements are kept. This is your interpretation, not an ordinary confirmation.\",\"status\":\"\"}"
+  },
+  {
    "name": "no console errors",
    "ok": true,
    "detail": ""
@@ -293,23 +313,26 @@
   "https://alenza.dev/apr-xray/src/ui/extract.js",
   "https://alenza.dev/apr-xray/src/ui/compute.js",
   "https://alenza.dev/apr-xray/src/ui/confirm.js",
+  "https://alenza.dev/apr-xray/src/ui/compare.js",
+  "https://alenza.dev/apr-xray/src/ui/model-cache.js",
+  "https://alenza.dev/apr-xray/src/ui/wording.js",
   "https://alenza.dev/apr-xray/src/ui/samples.js",
   "https://alenza.dev/apr-xray/src/ui/report.js",
   "https://alenza.dev/apr-xray/src/ui/mask.js",
   "https://alenza.dev/apr-xray/src/reader/rules.js",
   "https://alenza.dev/apr-xray/src/reader/model.js",
   "https://alenza.dev/apr-xray/src/engine/apr.js",
-  "https://alenza.dev/apr-xray/src/engine/dates.js",
   "https://alenza.dev/apr-xray/src/engine/grid.js",
+  "https://alenza.dev/apr-xray/src/engine/dates.js",
   "https://alenza.dev/apr-xray/models/heads.json",
   "https://alenza.dev/apr-xray/src/ui/embedder.js",
   "https://alenza.dev/apr-xray/vendor/ort.wasm.min.mjs",
   "https://alenza.dev/apr-xray/src/reader/tokenizer.js",
-  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4=",
-  "https://alenza.dev/apr-xray/models/Xenova/all-MiniLM-L6-v2/tokenizer.json",
-  "https://alenza.dev/apr-xray/models/Xenova/all-MiniLM-L6-v2/onnx/model_quantized.onnx",
   "https://alenza.dev/apr-xray/index.html",
   "https://alenza.dev/apr-xray/judges.html",
+  "https://alenza.dev/apr-xray/models/Xenova/all-MiniLM-L6-v2/tokenizer.json",
+  "https://alenza.dev/apr-xray/models/Xenova/all-MiniLM-L6-v2/onnx/model_quantized.onnx",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4=",
   "https://alenza.dev/apr-xray/vendor/ort-wasm-simd-threaded.mjs",
   "https://alenza.dev/apr-xray/vendor/ort-wasm-simd-threaded.wasm",
   "chrome-extension://ocbcgldcgconaapimbdehkoadpjodhdk/inline/injected.js"

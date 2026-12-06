@@ -1,0 +1,46 @@
+{
+ "base": "https://alenza.dev/apr-xray/",
+ "date": "2026-12-06T17:22:31.992Z",
+ "results": [
+  {
+   "name": "with model files blocked, the app says \"Model unavailable; rules-only reader active\"",
+   "ok": true,
+   "detail": "Model unavailable; rules-only reader active"
+  },
+  {
+   "name": "a \"Retry model download\" button is offered",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "the calculator and rules reader still cache for offline use",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "rules-only reader reads and calculates a plain offer ($400 borrowing cost)",
+   "ok": true,
+   "detail": "{\"cost\":400,\"source\":\"rules\",\"settle\":[\"paid_separately\"]}"
+  },
+  {
+   "name": "offline reload without a model: the same offer still calculates to $400",
+   "ok": true,
+   "detail": "{\"cost\":400,\"source\":\"rules\",\"settle\":[\"paid_separately\"]}"
+  },
+  {
+   "name": "offline without a cached model, the model badge stays honest",
+   "ok": true,
+   "detail": "Model unavailable; rules-only reader active"
+  },
+  {
+   "name": "after a failed load, \"Retry model download\" loads the model and caches it offline",
+   "ok": true,
+   "detail": "Model ready offline (suggestions only)"
+  },
+  {
+   "name": "offline reload after the retry: the model is used from the cache",
+   "ok": true,
+   "detail": "Model: ready on this device (suggestions only)"
+  }
+ ]
+}
