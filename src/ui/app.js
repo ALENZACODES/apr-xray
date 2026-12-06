@@ -227,7 +227,7 @@ function guide(o) {
   h += row('How often do you pay?', i.count > 0 || i.payment > 0 ? `<strong>${i.count ?? '?'} payment${i.count === 1 ? '' : 's'} of ${pay}</strong>, ${esc(often)}` : 'Not found yet. Type the payment and the number of payments below.', rv('schedule'));
   const ch = i.charges || [];
   h += row('Are there additional charges?', ch.length
-    ? ch.map((c) => `<strong>${esc(c.name || 'Charge')}</strong>: ${c.amountType === 'percentage' ? `${c.percent}%` : money(c.amount)}${c.timing === 'per_payment' ? ' per payment' : ' up front'}`).join('<br>')
+    ? ch.map((c) => `<strong>${esc(c.name || 'Charge')}</strong>: ${c.amountType === 'percentage' ? `${c.percent}%` : money(c.amount)}${c.timing === 'per_payment' ? ' per payment' : c.timing === 'unresolved' ? ' (when it is paid is not settled)' : ' up front'}`).join('<br>')
     : f.included?.length
       ? `${esc(separateChargeNote([], f.included))} If your offer has another fee paid separately, at signing or taken off the top, use "Add a missed charge" below.`
       : 'None found in the text. Check your offer for any fee paid separately, at signing or taken off the top, and use "Add a missed charge" below if there is one.');
@@ -237,7 +237,12 @@ function guide(o) {
     const nm = esc(c.name || 'charge');
     const amt = c.amountType === 'percentage' ? `${c.percent}%` : money(c.amount);
     const clash = c.textSays === 'conflict' ? feeClashNote(c) : '';
-    h += row(`How is the ${nm} (${amt}) paid?`, `<label class="sr" for="gs${id}-${n}">How the ${nm} is paid</label><select id="gs${id}-${n}" data-c="${n}" data-ck="settlement">${opts(SETTLEMENTS, c.settlement || 'unknown')}</select>`, `<p class="fine">${c.timing === 'per_payment' ? `Is the ${amt} already included in the ${money(i.payment)} payment, or paid on top of it?` : `Is the ${amt} taken off the money you receive, paid separately, or already included in the payments?`} This decides whether it is added to your borrowing cost.</p>${clash}${rv(chargeKey(c, n))}`);
+    const timingNote = c.timing === 'unresolved'
+      ? `The offer's timing for this charge does not match the payment schedule, so it is not counted until you say when it is paid.`
+      : c.timing === 'per_payment'
+        ? `Is the ${amt} already included in the ${money(i.payment)} payment, or paid on top of it?`
+        : `Is the ${amt} taken off the money you receive, paid separately, or already included in the payments?`;
+    h += row(`How is the ${nm} (${amt}) paid?`, `<label class="sr" for="gs${id}-${n}">How the ${nm} is paid</label><select id="gs${id}-${n}" data-c="${n}" data-ck="settlement">${opts(SETTLEMENTS, c.settlement || 'unknown')}</select>`, `<p class="fine">${timingNote} This decides whether it is added to your borrowing cost.</p>${clash}${rv(chargeKey(c, n))}`);
     if (c.categoryReview && !c.categoryConfirmed && (c.categoryOptions || []).length > 1) {
       h += row(`What kind of charge is the ${nm}?`, `<label class="sr" for="gk${id}-${n}">Category of the ${nm}</label><select id="gk${id}-${n}" data-c="${n}" data-ck="kind"><option value="">Choose</option>${opts(c.categoryOptions.map((k) => [k, CHARGE_RULES[k]?.label || k]), '')}</select>`, '<p class="fine">The AI model and the keyword rules put this charge in different categories, and the choice changes the APR estimate, so the app asks.</p>');
     }
@@ -256,9 +261,15 @@ function guide(o) {
   return h + `</div>`;
 }
 function feeClashNote(c) {
-  const bits = (c.assertions || []).filter((a) => a.relation === 'included' || a.relation === 'excluded');
-  const quotes = bits.map((a) => `“${esc(a.quote)}”`).join(' and ');
-  return `<p class="provisional">The offer says both that this fee is included and that it is not${quotes ? `: ${quotes}` : ''}. Choose how it is paid. That choice is your interpretation; both statements stay on the result.</p>`;
+  const bits = c.assertions || [];
+  const inc = bits.filter((a) => a.relation === 'included' || a.relation === 'excluded');
+  const shown = inc.length >= 2 ? inc : bits;
+  const quotes = shown.map((a) => `“${esc(a.quote)}”`).join(' and ');
+  const opposed = inc.some((a) => a.relation === 'included') && inc.some((a) => a.relation === 'excluded');
+  const lead = opposed
+    ? 'The offer says both that this fee is included and that it is not'
+    : 'The offer gives conflicting instructions for this fee';
+  return `<p class="provisional">${lead}${quotes ? `: ${quotes}` : ''}. Choose how it is paid. That choice is your interpretation; both statements stay on the result.</p>`;
 }
 function feeConflictAckHtml(o) {
   const charges = clashingCharges(o);
@@ -278,6 +289,11 @@ function totalsHtml(o) {
 }
 
 function opts(list, sel) { return list.map(([v, l]) => `<option value="${v}"${v === sel ? ' selected' : ''}>${esc(l)}</option>`).join(''); }
+function timingOpts(sel) {
+  const list = [['upfront', 'Up front'], ['per_payment', 'With each payment']];
+  if (sel === 'unresolved') list.unshift(['unresolved', 'Not sure yet']);
+  return opts(list, sel);
+}
 
 function formFor(o) {
   const id = o.id, i = o.input, f = o.fields;
@@ -343,7 +359,7 @@ function formFor(o) {
       } else h += `<div><label for="ca${id}-${n}">Amount ($)</label><input id="ca${id}-${n}" data-c="${n}" data-ck="amount" type="number" min="0" step="0.01" value="${c.amount ?? ''}"></div>`;
       h += `<div><label for="ck${id}-${n}">Category</label><select id="ck${id}-${n}" data-c="${n}" data-ck="kind">${opts(Object.entries(CHARGE_RULES).map(([k, r]) => [k, r.label]), c.kind)}</select></div>`;
       h += `<div><label for="cs${id}-${n}">How it is paid</label><select id="cs${id}-${n}" data-c="${n}" data-ck="settlement">${opts(SETTLEMENTS, c.settlement || 'unknown')}</select></div>`;
-      h += `<div><label for="ct${id}-${n}">When paid</label><select id="ct${id}-${n}" data-c="${n}" data-ck="timing">${opts([['upfront', 'Up front'], ['per_payment', 'With each payment']], c.timing)}</select></div>`;
+      h += `<div><label for="ct${id}-${n}">When paid</label><select id="ct${id}-${n}" data-c="${n}" data-ck="timing">${timingOpts(c.timing)}</select></div>`;
       if (c.kind === 'addon' && c.amountType !== 'percentage') h += `<div><label for="cr${id}-${n}">Required to get the loan?</label><select id="cr${id}-${n}" data-c="${n}" data-ck="required">${opts([['', 'Not sure'], ['yes', 'Yes'], ['no', 'No']], c.required == null ? '' : c.required ? 'yes' : 'no')}</select></div>`;
       h += `<div><button type="button" class="ghost small" data-remove-charge="${n}" aria-label="Remove charge ${n + 1}${c.name ? `, ${esc(c.name)}` : ''}">Remove</button></div>`;
       h += `</div><p class="src">${c.span ? `From "${esc(c.span.text)}"` : 'Added by you'}: ${esc(CHARGE_RULES[c.kind].why)}${c.amountType === 'percentage' ? ' The fee is stated as a percentage, so the app will not turn it into dollars until you say what it is charged on.' : ''}</p>`;

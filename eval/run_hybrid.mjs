@@ -17,7 +17,7 @@ import { ruleLabel } from '../src/reader/rules.js';
 import { decide, hybridLabel, structuredRole } from '../src/reader/hybrid.js';
 import { extractFields } from '../src/ui/extract.js';
 import { compute } from '../src/ui/compute.js';
-import { labelHash, scoreOutcome } from './financial.js';
+import { labelHash, scorePaths, summarizeFinancial } from './financial.js';
 
 const root = new URL('..', import.meta.url);
 const mode = process.argv[2] || 'dev';
@@ -28,8 +28,8 @@ const FROZEN_FILES = [
 ];
 // The revised reader also depends on the charge rules (the hybrid now reads them) and the engine behind the verdicts.
 const FROZEN_FILES_V3 = [...FROZEN_FILES, 'src/legal/charges.js', 'src/legal/path.js', 'src/engine/apr.js', 'src/engine/grid.js', 'src/engine/dates.js'];
-// Round 8: the next frozen test also covers the confirmation rules the app applies after reading.
-const FROZEN_FILES_V4 = [...FROZEN_FILES_V3, 'src/ui/confirm.js'];
+// The next frozen test also covers the confirmation rules and the financial scorer.
+const FROZEN_FILES_V4 = [...FROZEN_FILES_V3, 'src/ui/confirm.js', 'eval/financial.js'];
 const sha = (f) => createHash('sha256').update(readFileSync(new URL(f, root))).digest('hex');
 const frozenPath = new URL(mode === 'test4' || mode === 'freeze4' ? 'external-v4/frozen.json' : mode === 'test3' || mode === 'freeze3' ? 'external-v3/frozen.json' : 'external-v2/frozen.json', import.meta.url);
 if (mode === 'freeze4' || mode === 'test4') {
@@ -76,6 +76,44 @@ const truthById = Object.fromEntries(Object.entries(truthRecordById).map(([id, t
 const offers = jl('offers.jsonl');
 const KEY = ['advance', 'payment', 'count', 'fee', 'addon', 'term'];
 
+// A candidate the scorer can judge. An open settlement, an unmatched fee schedule, a conflict, or an
+// unresolved money figure is a clarification, not an automatic borrowing cost.
+function candidateFrom(text, labelled) {
+  const fields = extractFields(text, labelled);
+  const openNumber = labelled.some((s) => !s.accepted && (KEY.includes(s.role) || KEY.includes(s.suggested)));
+  const feeOpen = (fields.charges || []).some((c) => !c.settlement || c.settlement === 'unknown' || c.timing === 'unresolved' || c.textSays === 'conflict' || (c.amountType === 'percentage' && (!c.basis || c.basis === 'unknown')));
+  const unsupported = (fields.unsupported || []).length > 0;
+  const blocked = openNumber || feeOpen || fields.conflicts.length > 0 || unsupported;
+  let result = null;
+  if (!blocked) {
+    try {
+      result = compute({
+        advance: fields.advance?.value ?? null, payment: fields.payment?.value ?? null, count: fields.count?.value ?? null,
+        frequency: fields.frequency, termDays: fields.termDays?.value ?? null, product: fields.product,
+        charges: fields.charges, fundingStart: '2026-12-05', assumeNew: true, conditions: {}, unsupported: fields.unsupported, shapeOk: unsupported ? null : true,
+      });
+    } catch { /* the candidate could not be calculated */ }
+  }
+  const ready = !!(result && result.ready);
+  return {
+    advance: fields.advance?.value ?? null,
+    payment: fields.payment?.value ?? null,
+    count: fields.count?.value ?? null,
+    frequency: fields.frequency,
+    charges: (fields.charges || []).map((c) => ({
+      name: c.name, amount: c.amount, amountType: c.amountType, percent: c.percent, basis: c.basis,
+      dollarAmount: c.dollarAmount, settlement: c.settlement, timing: c.timing, start: c.span?.start ?? null,
+    })),
+    cost: ready ? result.scenarios.without.cost : null,
+    cash: ready ? result.scenarios.without.cash : null,
+    repaid: ready ? result.scenarios.without.repaid : null,
+    apr: ready && typeof result.point?.out?.aprs?.[0] === 'number' ? result.point.out.aprs[0] : null,
+    conflicts: (fields.charges || []).filter((c) => c.textSays === 'conflict').map((c) => ({ kind: 'fee', name: c.name })),
+    abstained: unsupported,
+    clarification: blocked && !unsupported,
+  };
+}
+
 // Near-duplicate templates: word sets with digits blanked, Jaccard similarity of 0.5 or more, grouped transitively.
 const words = (t) => new Set(t.toLowerCase().replace(/\d[\d,.]*/g, '0').split(/[^a-z0]+/).filter((w) => w.length > 1));
 const jac = (a, b) => { let i = 0; for (const x of a) if (b.has(x)) i++; return i / (a.size + b.size - i || 1); };
@@ -121,28 +159,20 @@ for (const o of offers) {
   });
   rows.push(...r);
   // Reference spans are built from my labels alone: no reader's metadata, and the default charge category.
-  // Canonical financial inputs, when the ground truth has them, are scored separately and are not rebuilt by extractFields.
-  let financial = null;
+  // Canonical financial inputs are scored separately and are not rebuilt by extractFields.
+  // Every excerpt stays in the financial denominator, including one with no expected disposition.
   const record = truthRecordById[o.id];
-  if (record?.expected) {
-    const fields = extractFields(o.text, cons);
-    let result = null;
-    try {
-      result = compute({
-        advance: fields.advance?.value ?? null, payment: fields.payment?.value ?? null, count: fields.count?.value ?? null,
-        frequency: fields.frequency, termDays: fields.termDays?.value ?? null, product: fields.product,
-        charges: fields.charges, fundingStart: '2026-12-05', assumeNew: true, conditions: {}, unsupported: fields.unsupported, shapeOk: fields.unsupported.length ? null : true,
-      });
-    } catch { /* the candidate could not be calculated */ }
-    financial = scoreOutcome({
-      advance: fields.advance?.value ?? null, payment: fields.payment?.value ?? null, count: fields.count?.value ?? null, frequency: fields.frequency,
-      charges: fields.charges.map((c) => ({ name: c.name, amount: c.amount, settlement: c.settlement, timing: c.timing })),
-      cost: result?.ready ? result.scenarios.without.cost : null,
-      cash: result?.ready ? result.scenarios.without.cash : null,
-      conflicts: fields.charges.filter((c) => c.textSays === 'conflict').map((c) => ({ kind: 'fee', name: c.name })),
-      abstained: !!(fields.unsupported?.length) || fields.conflicts.length > 0,
-    }, record.expected);
-  }
+  const structuredOnly = spans.map((s) => {
+    const st = structuredRole(o.text, s);
+    return st
+      ? { ...s, role: st.role, accepted: true, confidence: 2, semantic: st.semantic, meta: st.meta || { semantic: st.semantic } }
+      : { ...s, role: 'other', accepted: false, confidence: 0, meta: null };
+  });
+  const financial = { id: o.id, ...scorePaths(record, {
+    model: candidateFrom(o.text, cons),
+    fallback: candidateFrom(o.text, fallback),
+    structured: candidateFrom(o.text, structuredOnly),
+  }) };
   perOffer.push({ o, spans, rows: r, missed, truthSpans: spans.map((s, i) => ({ ...s, role: r[i].truth, accepted: true, confidence: 1, meta: null })), financial });
 }
 
@@ -217,10 +247,25 @@ const res = {
   byPublisher: [...new Set(offers.map((o) => o.publisher))].map((pub) => ({ publisher: pub, ...Object.fromEntries(systems.map((s) => { const x = score(s, (o) => o.publisher === pub); return [s, { offers: x.offers, numbers: x.numbers, accuracy: x.accuracy, offersWrongFill: x.offersWrongFill }]; })) })),
   groups: Object.entries(offers.reduce((a, o) => ((a[o.group] = a[o.group] || []).push(o.id), a), {})).filter(([, ids]) => ids.length > 1).map(([g, ids]) => ({ group: g, offers: ids })),
   // The model's current job: suggestions for numbers the default leaves unresolved (with the model available).
-  financial: perOffer.filter((p) => p.financial).map((p) => ({ id: p.o.id, ok: p.financial.ok, abstain: p.financial.abstain, issues: p.financial.issues, reference: p.financial.reference })),
+  financial: perOffer.map((p) => p.financial),
+  financialSummary: summarizeFinancial(perOffer.map((p) => p.financial)),
   suggestions: (() => {
     const sg = rows.filter((x) => x.cspan?.source === 'suggestion');
-    return { count: sg.length, right: sg.filter((x) => x.cspan.suggested === x.truth).length, wrongMoneyChanging: sg.filter((x) => x.cspan.suggested !== x.truth && KEY.includes(x.cspan.suggested)).length };
+    const bucket = (roleOf) => {
+      const list = sg.filter((x) => roleOf(x));
+      return {
+        count: list.length,
+        right: list.filter((x) => roleOf(x) === x.truth).length,
+        wrongMoneyChanging: list.filter((x) => roleOf(x) !== x.truth && KEY.includes(roleOf(x))).length,
+      };
+    };
+    return {
+      count: sg.length,
+      right: sg.filter((x) => x.cspan.suggested === x.truth).length,
+      wrongMoneyChanging: sg.filter((x) => x.cspan.suggested !== x.truth && KEY.includes(x.cspan.suggested)).length,
+      model: bucket((x) => x.cspan?.readings?.model?.role || null),
+      keyword: bucket((x) => x.cspan?.readings?.rules?.role || null),
+    };
   })(),
   hybridSources: rows.reduce((a, x) => ((a[x.hybrid.source] = (a[x.hybrid.source] || 0) + 1), a), {}),
   hybridAsked: rows.filter((x) => !x.hybrid.acc).map((x) => ({ offer: x.offer, number: x.text, truth: x.truth, hybrid: x.hybrid.role, source: x.hybrid.source, model: x.model.role, rules: x.rules.role })),
@@ -240,12 +285,26 @@ if (mode === 'dev3' || mode === 'test4') {
   md += `| Reader | Label accuracy (all numbers, including ones left for the user) | Labels accepted automatically | Accepted labels that are right | Incorrect accepted labels | Offers with at least one wrong automatic money-changing label (6 roles) | Offers with any incorrect accepted label (all roles) | Offers with every number accepted and right | Questions across the set | Wrong 35% verdicts |\n|---|---|---|---|---|---|---|---|---|---|\n`;
   md += [['Keyword rules', A.rules], ['Original AI model', A.model], ['Structured rules alone', A.structured], ['Old hybrid with the AI model off (not the app\'s fallback)', A.nomodel], ['Round 3 hybrid (frozen policy, current reader code)', A.hybrid], ['Conservative default with the model (what the app runs)', A.conservative], ['Conservative default with the model unavailable (the app\'s fallback)', A.fallback]].map(([a, b]) => row(a, b)).join('\n') + '\n\n';
   md += `"Structured rules alone" accepts every number its wording rules settle and nothing else. The round 7 default runs the same structured rules through the app's real path (document checks, charge settlement and categories); numbers no reader calls a money-changing term are kept out of the calculation, and the rest are left as suggestions for the user. A suggestion the user accepts is not counted here.\n\nRound 8 changes to this harness: the fallback row is the app's real path with the model unavailable (the conservative default with no model), and the old "hybrid with the AI model off" row is kept only for comparison with earlier rounds. The structured comparator now keeps its semantic metadata when verdicts are rebuilt. In round 8 the fallback was changed to ask about any dollar figure no explicit wording settles instead of keeping it out silently; that change was made while looking at this set, so the fallback row is development data too.\n`;
-  md += `\nSuggestions left for the user by the default with the model available: ${res.suggestions.count}; the suggested role matches my label for ${res.suggestions.right}; ${res.suggestions.wrongMoneyChanging} suggest a wrong money-changing role. On a fresh run, report model suggestions and keyword suggestions separately. Role accuracy above is a diagnostic. It is not the financial score.\n`;
+  const sg = res.suggestions;
+  md += `\nSuggestions left for the user by the default with the model available: ${sg.count}. Model suggestions: ${sg.model.right} of ${sg.model.count} match the label; ${sg.model.wrongMoneyChanging} suggest a wrong money-changing role. Keyword suggestions: ${sg.keyword.right} of ${sg.keyword.count} match the label; ${sg.keyword.wrongMoneyChanging} suggest a wrong money-changing role. Model suggestions and keyword suggestions are reported separately. Role accuracy above is a diagnostic. It is not the financial score.\n`;
   const fin = res.financial || [];
-  md += `\n## Financial outcomes\n\nReference dollars are computed from each record's \`expected\` inputs (principal, payment, count, frequency, each charge's amount, settlement, timing and percentage basis) through the calculation engine. Settlement is not reconstructed with the parser under test. Conflicts and abstentions come from the label. Incorrect net cash, borrowing cost, an omitted or extra charge, a wrong settlement, or a dropped conflict fails the offer.\n\n`;
-  md += fin.length
-    ? `${fin.filter((f) => f.ok).length} of ${fin.length} labelled offers matched the reference outcome. Failures:\n\n${fin.filter((f) => !f.ok).map((f) => `- ${f.id}: ${(f.issues || []).join('; ') || 'abstention mismatch'}`).join('\n') || 'None.'}\n`
-    : `No offer in this set has canonical financial inputs yet. Collect them in \`ground-truth.jsonl\` as \`expected\` before treating a run as a financial test. The unit tests cover the including-tax reference (borrowing cost $400) and a dropped fee conflict.\n`;
+  const sum = res.financialSummary || summarizeFinancial(fin);
+  const cell = (path, key) => sum.byPath?.[path]?.[key] ?? 0;
+  md += `\n## Financial outcomes\n\nEvery excerpt needs an explicit disposition (\`calculate\`, \`clarify\`, or \`abstain\`). An excerpt without one stays in the denominator and is not a correct automatic result. Reference dollars are computed from each record's \`expected\` inputs through the calculation engine. The scorer checks the payment schedule, principal, payment amount and count, repaid amount, borrowing cost, net cash, APR, fee timing, percentage basis, one-to-one charges, and kept conflicts. Safe clarification is counted apart from a correct automatic calculation. The model-available path and the fallback are both scored. The structured baseline is included for comparison.\n\n`;
+  md += `Scored excerpts: ${sum.excerpts}. Missing disposition: ${sum.missingDisposition}. Where the model-available path and the fallback agree: correct automatic ${sum.correct}; safe clarification ${sum.clarification}; matched abstention ${sum.abstain}. A path was an unexpected abstention on ${sum.unexpectedAbstention} excerpts and incorrect on ${sum.incorrect}.\n\n`;
+  md += `| Path | Correct automatic | Safe clarification | Matched abstention | Unexpected abstention | Incorrect | Invalid expected |\n|---|---:|---:|---:|---:|---:|---:|\n`;
+  md += `| Model available | ${cell('model', 'correct')} | ${cell('model', 'clarification')} | ${cell('model', 'abstain')} | ${cell('model', 'unexpected_abstention')} | ${cell('model', 'incorrect')} | ${cell('model', 'invalid_expected')} |\n`;
+  md += `| Fallback | ${cell('fallback', 'correct')} | ${cell('fallback', 'clarification')} | ${cell('fallback', 'abstain')} | ${cell('fallback', 'unexpected_abstention')} | ${cell('fallback', 'incorrect')} | ${cell('fallback', 'invalid_expected')} |\n`;
+  md += `| Structured baseline | ${cell('structured', 'correct')} | ${cell('structured', 'clarification')} | ${cell('structured', 'abstain')} | ${cell('structured', 'unexpected_abstention')} | ${cell('structured', 'incorrect')} | ${cell('structured', 'invalid_expected')} |\n\n`;
+  const fails = fin.filter((f) => !f.ok);
+  const failLine = (f) => {
+    const bits = ['model', 'fallback', 'structured'].map((name) => {
+      const p = f.paths?.[name];
+      return `${name}: ${p?.bucket || 'missing'}${p?.issues?.length ? ` (${p.issues.join('; ')})` : ''}`;
+    });
+    return `- ${f.id}${f.missingDisposition ? ' (missing disposition)' : ''}: ${bits.join('; ')}`;
+  };
+  md += `Not a pass:\n\n${fails.length ? fails.map(failLine).join('\n') : 'None.'}\n`;
   writeFileSync(new URL(`${outDir}/RESULTS.md`, import.meta.url), md);
   console.log(md);
   process.exit(0);

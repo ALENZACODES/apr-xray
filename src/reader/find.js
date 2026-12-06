@@ -53,7 +53,17 @@ export function findDates(text) {
   return out;
 }
 
-/** Payment frequency from wording. Returns null when the text does not say. */
+/** A frequency word that names the charge ("monthly fee", "fee per month"), not the repayments. */
+function chargeFrequencyAt(text, index, length) {
+  const after = text.slice(index + length, index + length + 40);
+  const before = text.slice(Math.max(0, index - 40), index);
+  if (/^\s*(?:[a-z][\w'-]*\s+){0,4}?(?:fee|charge|commission)\b/.test(after)
+      && !/^\s*(?:payments?|instal{1,2}ments?|repayments?)\b/.test(after)) return true;
+  if (/\b(?:fee|charge|commission)s?\s*(?:of\s+\$[\d,]+(?:\.\d+)?\s*)?$/.test(before)) return true;
+  return false;
+}
+
+/** Payment frequency from wording. Returns null when the text does not say. A charge's own "monthly" or "per month" is not the repayment schedule. */
 export function findFrequency(text) {
   const t = text.toLowerCase();
   const hits = [];
@@ -64,8 +74,10 @@ export function findFrequency(text) {
     ['monthly', /\b(monthly|every month|per month|each month|a month)\b/],
   ];
   for (const [f, re] of pats) {
-    const m = t.match(re);
-    if (m) hits.push({ f, i: m.index });
+    for (const m of t.matchAll(new RegExp(re.source, 'gi'))) {
+      if (chargeFrequencyAt(t, m.index, m[0].length)) continue;
+      hits.push({ f, i: m.index });
+    }
   }
   if (!hits.length) return null;
   // biweekly beats weekly when both match the same phrase

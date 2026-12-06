@@ -64,13 +64,16 @@ export function validateInput(input = {}) {
       continue;
     }
     if (raw.settlement === 'contingent') continue;
+    if (raw.timing === 'unresolved') {
+      errors.push(`Say when the ${raw.name || 'charge'} is paid. Its timing does not match the payment schedule, so it is not counted as one charge or with each payment until you choose`);
+    }
     if (raw.amountType === 'percentage') {
       if (!(raw.percent >= 0 && raw.percent <= 100)) { errors.push(`A percentage charge must be between 0% and 100%${name}`); continue; }
       if (!raw.basis || raw.basis === 'unknown') { errors.push(`Say what the ${raw.percent}% charge is a percentage of${name}`); continue; }
       if (raw.basis === 'dollar' && !(raw.dollarAmount >= 0)) { errors.push(`Enter the dollar amount of the ${raw.percent}% charge${name}`); continue; }
     }
     const c = resolveCharge(raw, input);
-    if (c.timing !== 'per_payment' && c.amount > 0 && c.settlement !== 'included_in_payments') upfront += c.amount;
+    if (c.timing !== 'per_payment' && c.timing !== 'unresolved' && c.amount > 0 && c.settlement !== 'included_in_payments') upfront += c.amount;
     if (c.amount == null || c.amount === '' || (typeof c.amount === 'number' && Number.isNaN(c.amount))) {
       errors.push(`Enter an amount for each charge${name}`);
     } else if (!num(c.amount) || c.amount < 0) {

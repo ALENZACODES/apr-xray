@@ -129,10 +129,34 @@ function feeKey(text, s) {
   // An unnamed "$200 fee" still has a key, but only when the offer names no other fee (see relatedClauses).
   return /^fee\b/.test(name) ? 'fee' : null;
 }
-function feeLabels(text) {
-  const out = new Set();
-  for (const m of text.matchAll(/\b([a-z][\w'-]*(?:\s+[a-z][\w'-]*){0,3})\s+fee\b/gi)) out.add(normFee(`${m[1]} fee`));
+const REF_FEE = /^(?:the|this|that|such|said|a|an)\s+fee$/i;
+
+/** Named fees only. "The fee" and "this fee" are references, not extra fee identities. */
+function namedFeePhrases(text) {
+  const out = [];
+  for (const m of text.matchAll(/\b([a-z][\w'-]*(?:\s+[a-z][\w'-]*){0,3})\s+fee\b/gi)) {
+    const raw = `${m[1]} fee`.replace(/\s+/g, ' ').trim();
+    if (REF_FEE.test(raw)) continue;
+    out.push(normFee(raw));
+  }
   return out;
+}
+function feeLabels(text) {
+  return new Set(namedFeePhrases(text));
+}
+/** Dollar fees with no name of their own ("a $200 fee", "a fee of $200"). */
+function unnamedFeeCount(text) {
+  const direct = text.match(/\$[\d,]+(?:\.\d+)?\s+fee\b/gi) || [];
+  const bare = text.match(/(?:^|[.]\s+)(?:a|an|the|this|that)\s+fee\s+of\s+\$[\d,]+(?:\.\d+)?/gi) || [];
+  return direct.length + bare.length;
+}
+/** The one fee a later "the fee" can point at, or null when more than one fee could fit. */
+function soleFeeIdentity(text) {
+  const named = [...feeLabels(text)];
+  const unnamed = unnamedFeeCount(text);
+  if (named.length === 1 && unnamed === 0) return { key: named[0], kind: 'named' };
+  if (named.length === 0 && unnamed === 1) return { key: 'fee', kind: 'unnamed' };
+  return null;
 }
 function sentenceSpans(text) {
   const out = [];
@@ -149,23 +173,25 @@ function sentenceSpans(text) {
 }
 
 /**
- * Later sentences that name this same fee. "The fee" counts only when the offer names one fee.
- * A sentence that also names a different fee is left unresolved.
+ * Later sentences that name this same fee. "The fee", "this fee" and "that fee" are references.
+ * They attach only when the offer has one fee. A sentence that also names a different fee is left unresolved.
  */
 function relatedClauses(text, s) {
   const key = feeKey(text, s);
   if (!key) return [];
-  const labels = feeLabels(text);
-  const onlyOne = labels.size <= 1;
-  if (key === 'fee' && [...labels].some((l) => l !== 'fee')) return [];
+  const sole = soleFeeIdentity(text);
+  if (key === 'fee' && !(sole && sole.kind === 'unnamed')) return [];
   const own = sentenceSpans(text).find((sen) => s.start >= sen.start && s.start < sen.end);
   const out = [];
   for (const sen of sentenceSpans(text)) {
     if (own && sen.start === own.start) continue;
     const low = sen.text.toLowerCase();
-    const names = [...low.matchAll(/\b([a-z][\w'-]*(?:\s+[a-z][\w'-]*){0,3})\s+fee\b/g)].map((m) => normFee(`${m[1]} fee`));
+    const names = namedFeePhrases(low);
     if (names.some((n) => n !== key)) continue;
-    if (low.includes(key) || (onlyOne && /\b(?:the|this|that)\s+fee\b/.test(low))) out.push(sen.text.replace(/\s+/g, ' ').trim());
+    const refers = /\b(?:the|this|that)\s+fee\b/.test(low);
+    const aboutThis = names.includes(key) || (key !== 'fee' && low.includes(key));
+    const soleRef = !!(sole && sole.key === key && refers && names.every((n) => n === key));
+    if (aboutThis || soleRef) out.push(sen.text.replace(/\s+/g, ' ').trim());
   }
   return out;
 }
@@ -180,7 +206,11 @@ function relationsIn(clause) {
   const rels = new Set();
   let settlement = null;
   if (/\b(?:is|are|was|were|be|been)\s+included\s+in\s+(?:the\s+|your\s+|each\s+|every\s+|these\s+|that\s+|this\s+)?(?:[\w-]+\s+){0,4}?(?:payments?|instalments?|installments?|repayments?|repayment|total\s+of\s+payments)\b/i.test(c)) rels.add('included');
-  if (/\b(?:already\s+(?:in|inside)|built\s+into|part\s+of)\s+(?:the\s+|your\s+|each\s+|every\s+)?(?:[\w-]+\s+){0,3}?(?:payments?|instalments?|installments?|repayments?|repayment|total\s+of\s+payments)\b/i.test(c)) rels.add('included');
+  // "Not part of", "not built into" and "not already inside" are exclusion. The positive forms are inclusion.
+  for (const m of c.matchAll(/\b(?:already\s+(?:in|inside)|built\s+into|part\s+of)\s+(?:the\s+|your\s+|each\s+|every\s+)?(?:[\w-]+\s+){0,3}?(?:payments?|instalments?|installments?|repayments?|repayment|total\s+of\s+payments)\b/gi)) {
+    if (negatedInclude(c.slice(0, m.index))) rels.add('excluded');
+    else rels.add('included');
+  }
   if (/\b(?:payments?|instalments?|installments?|repayments?|repayment|total\s+of\s+payments)\s+including\s+(?:the\s+|a\s+|an\s+|this\s+|that\s+)?(?:\$|\d|fee|charge)\b/i.test(c)) rels.add('included');
   for (const m of c.matchAll(/\b(?:include|includes|included)\b/gi)) {
     if (negatedInclude(c.slice(0, m.index))) continue;
@@ -297,6 +327,62 @@ export function checkStatedTotals(input = {}, stated = {}) {
   return out;
 }
 
+function scheduleWord(word) {
+  const w = String(word || '').toLowerCase();
+  if (!w) return null;
+  if (/bi-?weekly/.test(w)) return 'biweekly';
+  if (/semi-?monthly/.test(w)) return 'semimonthly';
+  if (/week/.test(w)) return 'weekly';
+  if (/month/.test(w)) return 'monthly';
+  return 'payment';
+}
+
+/** Recurrence that belongs to the charge, not to the repayment sentence around it. 'mixed' when two units disagree. */
+function phraseSchedule(phrase) {
+  const p = phrase.toLowerCase();
+  const found = new Set();
+  const add = (re, unit) => { if (re.test(p)) found.add(unit); };
+  add(/\bbi-?weekly\s+(?:[a-z][\w'-]*\s+){0,3}?(?:fee|charge)\b/, 'biweekly');
+  add(/\bsemi-?monthly\s+(?:[a-z][\w'-]*\s+){0,3}?(?:fee|charge)\b/, 'semimonthly');
+  add(/\bweekly\s+(?:[a-z][\w'-]*\s+){0,3}?(?:fee|charge)\b/, 'weekly');
+  add(/\bmonthly\s+(?:[a-z][\w'-]*\s+){0,3}?(?:fee|charge)\b/, 'monthly');
+  add(/\b(?:fee|charge)\b[^.]{0,48}?\b(?:per|each|every|a)\s+(?:bi-?weeks?|two weeks?)\b/, 'biweekly');
+  add(/\b(?:fee|charge)\b[^.]{0,48}?\b(?:per|each|every|a)\s+weeks?\b/, 'weekly');
+  add(/\b(?:fee|charge)\b[^.]{0,48}?\b(?:per|each|every|a)\s+months?\b/, 'monthly');
+  add(/\b(?:fee|charge)\b[^.]{0,48}?\b(?:per|each|every|a|\/)\s+(?:payments?|instal{1,2}ments?)\b/, 'payment');
+  add(/\b(?:per|each|every|a|\/)\s+(?:payments?|instal{1,2}ments?)\b/, 'payment');
+  if (found.size > 1) return 'mixed';
+  return [...found][0] || null;
+}
+
+function suffixSchedule(after) {
+  const m = after.match(PER_RE);
+  return m ? scheduleWord(m[2] || m[3] || '') : null;
+}
+
+function oneTimeCue(phrase) {
+  return /\b(?:one-?time|up-?front|upfront|at signing|paid up ?front|deducted|withheld|taken off)\b/i.test(phrase);
+}
+
+/**
+ * When the charge is paid. A monthly fee follows monthly payments and is a question beside any other schedule.
+ * 'per payment' follows the repayments. One-time wording with a recurring unit is also a question.
+ */
+function chargeTiming(phrase, after, frequency) {
+  const units = new Set();
+  const fromPhrase = phraseSchedule(phrase);
+  if (fromPhrase === 'mixed') return { timing: 'unresolved', schedule: null };
+  if (fromPhrase) units.add(fromPhrase);
+  const fromSuffix = suffixSchedule(after);
+  if (fromSuffix) units.add(fromSuffix);
+  if (units.size > 1) return { timing: 'unresolved', schedule: null };
+  const unit = [...units][0] || null;
+  if (!unit) return null;
+  if (oneTimeCue(phrase)) return { timing: 'unresolved', schedule: unit };
+  if (unit === 'payment' || (frequency && unit === frequency)) return { timing: 'per_payment', schedule: unit };
+  return { timing: 'unresolved', schedule: unit };
+}
+
 export function extractFields(text, spans) {
   const f = { advance: null, payment: null, count: null, frequency: findFrequency(text), termDays: null, rate: null, charges: [], contingent: [], included: [], derived: [], conflicts: [], stated: {}, unsupported: [] };
   for (const role of ['advance', 'payment', 'count', 'rate']) {
@@ -339,8 +425,11 @@ export function extractFields(text, spans) {
       continue;
     }
     if (!s.accepted || (s.role !== 'fee' && s.role !== 'addon')) continue;
-    const after = text.slice(s.end, s.end + 25);
-    const perPayment = PER_RE.test(after) || (s.role === 'addon' && !/deduct|up front|upfront|at signing|withheld|taken off/i.test(text.slice(s.start - 40, s.end + 40)));
+    const after = text.slice(s.end, s.end + 40);
+    const phrase = relationContext(text, s);
+    const recur = chargeTiming(phrase, after, f.frequency);
+    const perPayment = recur ? recur.timing === 'per_payment' : (s.role === 'addon' && !/deduct|up front|upfront|at signing|withheld|taken off/i.test(text.slice(s.start - 40, s.end + 40)));
+    const timing = recur ? recur.timing : (perPayment ? 'per_payment' : 'upfront');
     const pct = s.kind === 'percent';
     // When the two readers disagree on a category that changes the APR, the charge waits for the user's choice.
     const categoryReview = !!s.charge && s.chargeAccepted === false;
@@ -360,7 +449,8 @@ export function extractFields(text, spans) {
       dollarAmount: pct ? null : s.value,
       requiresConfirmation: pct,
       amount: pct ? null : s.value,
-      timing: perPayment ? 'per_payment' : 'upfront',
+      timing,
+      schedule: recur?.schedule || null,
       required: null,
       name: chargeName(text, s),
       span: s,

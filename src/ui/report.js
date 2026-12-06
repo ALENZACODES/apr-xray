@@ -26,7 +26,7 @@ export function buildReport(offers, { mask = true, includeText = false, date = n
     }
     if (status === 'fee-conflict' || status === 'conflicts') {
       const bits = (o.input.charges || []).filter((c) => c.textSays === 'conflict').map((c) => {
-        const quotes = (c.assertions || []).filter((a) => a.relation === 'included' || a.relation === 'excluded').map((a) => `“${esc(m(a.quote))}”`).join(' and ');
+        const quotes = (c.assertions || []).filter((a) => a.relation === 'included' || a.relation === 'excluded' || a.relation === 'paid_separately' || a.relation === 'deducted_from_advance' || a.relation === 'financed_into_principal').map((a) => `“${esc(m(a.quote))}”`).join(' and ');
         return `${esc(m(c.name || 'charge'))}: ${quotes || 'the offer both includes and excludes this fee'}; interpretation used: ${esc(SETTLE[c.settlement] || c.settlement || 'not chosen')}`;
       });
       h += `<p><strong>Confirmation status: ${FEE_CONFLICT_STATUS}.</strong> ${bits.join(' ')}</p>`;
