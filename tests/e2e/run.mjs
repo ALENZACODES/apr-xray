@@ -183,6 +183,9 @@ try {
   check('Offer B: cash in hand $2,901 and cost $1,959', rb.cash === 2901 && rb.cost === 1959, r);
   const cmp = await text('[data-testid="compare-line"]');
   check('comparison: B costs $657 less', cmp.includes('$657'), cmp);
+  // Round 9: the $657 line names its basis, and the with-add-ons figures are shown separately.
+  const cmpWith = await text('[data-testid="compare-with"]');
+  check('comparison says add-ons are left out of the $657 and shows the with-add-ons costs', /^Add-ons left out/.test(cmp) && cmpWith.includes('$2,928') && cmpWith.includes('$1,959'), `${cmp} | ${cmpWith}`);
   await b.evaluate(`document.querySelector('#compare').scrollIntoView(), true`);
   await shot('4-compare');
 
@@ -318,6 +321,29 @@ try {
   await b.waitFor(`window.__aprx.offers.A.text.includes('does not include') && !!window.__aprx.offers.A.fields`, 10000);
   const neg = JSON.parse(await b.evaluate(`JSON.stringify({ charges: window.__aprx.offers.A.input.charges.map(c => [c.amount, c.settlement]), included: window.__aprx.offers.A.fields.included.length, blockers: window.__aprx.confirmationBlockers(window.__aprx.offers.A) })`));
   check('"does not include a $200 fee" keeps the fee as a charge and asks how it is paid', neg.included === 0 && neg.charges.length === 1 && neg.charges[0][0] === 200 && neg.charges[0][1] === 'unknown' && neg.blockers.some((x) => /Say how the administration fee is paid/i.test(x)), JSON.stringify(neg));
+
+  // Round 9: "including tax" describes the fee, not the payments. Paid at signing, it is counted once on top: $400.
+  await b.evaluate(`document.querySelector('#textA').value = 'Borrow $1,000. Make 12 monthly payments of $100. A $200 administration fee, including tax, is paid at signing.', document.querySelector('#readA').click(), true`);
+  await b.waitFor(`window.__aprx.offers.A.text.includes('including tax') && !!window.__aprx.offers.A.fields`, 10000);
+  await tickAll('A');
+  await b.evaluate(`document.querySelector('[data-confirm="A"]').click(), true`);
+  await b.waitFor(`/confirmed/i.test(document.querySelector('[data-testid="status-A"]')?.textContent || '')`, 5000).catch(() => {});
+  const tax = JSON.parse(await b.evaluate(`JSON.stringify({ charges: window.__aprx.offers.A.input.charges.map(c => [c.amount, c.settlement]), included: window.__aprx.offers.A.fields.included.length, cost: window.__aprx.offers.A.result?.allInCost?.without, status: document.querySelector('[data-testid="status-A"]')?.textContent || '' })`));
+  check('"$200 fee, including tax, is paid at signing" is paid on top: borrowing cost $400, confirmed by you', tax.included === 0 && tax.charges.length === 1 && tax.charges[0][1] === 'paid_separately' && tax.cost === 400 && /Confirmed by you/.test(tax.status), JSON.stringify(tax));
+
+  // Round 9: contradictory fee wording. Choosing how it is paid keeps the fee-conflict status.
+  await b.evaluate(`document.querySelector('#textA').value = 'Borrow $1,000. Make 12 monthly payments of $100. Total of payments: $1,200, which includes a $200 administration fee, though the fee is not included in the payments.', document.querySelector('#readA').click(), true`);
+  await b.waitFor(`window.__aprx.offers.A.text.includes('though the fee') && !!window.__aprx.offers.A.fields`, 10000);
+  const clash0 = JSON.parse(await b.evaluate(`JSON.stringify({ says: window.__aprx.offers.A.input.charges.map(c => c.textSays), settle: window.__aprx.offers.A.input.charges.map(c => c.settlement) })`));
+  await settle('A', 'paid_separately');
+  await tickAll('A');
+  const clash1 = await confirmState('A');
+  check('contradictory fee wording: after choosing "paid on top", ordinary confirmation is still refused', clash0.says[0] === 'conflict' && clash0.settle[0] === 'unknown' && clash1.disabled === true && clash1.blockers.some((x) => /fee wording still conflicts/i.test(x)), JSON.stringify({ clash0, clash1 }));
+  await b.evaluate(`(() => { const el = document.querySelector('[data-offer="A"] [data-k="feeConflictAck"]'); el.checked = true; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await b.evaluate(`document.querySelector('[data-confirm="A"]').click(), true`);
+  await b.waitFor(`!!document.querySelector('[data-testid="fee-status-A"]')`, 5000).catch(() => {});
+  const clash2 = JSON.parse(await b.evaluate(`JSON.stringify({ cost: window.__aprx.offers.A.result?.allInCost?.without, fee: document.querySelector('[data-testid="fee-status-A"]')?.textContent || '', status: document.querySelector('[data-testid="status-A"]')?.textContent || '' })`));
+  check('contradictory fee wording: the result keeps "fee wording still conflicts" and costs $400 once paid on top', clash2.cost === 400 && /fee wording still conflicts/.test(clash2.fee) && !/Confirmed by you/.test(clash2.status), JSON.stringify(clash2));
 
   check('no console errors', consoleErrors.length === 0, consoleErrors.slice(0, 3).join(' | ') + (consoleErrors.length ? ` [failed requests: ${failedReqs.slice(0, 4).join(', ')}]` : ''));
 } catch (e) {

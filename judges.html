@@ -40,11 +40,11 @@
         <tr><td>Current default on reused development data</td><td>92.6%, with 4/34 wrong money-label offers</td><td>Development result, not a fresh test</td></tr>
         <tr><td>Structured comparator on that data</td><td>93.0%, with 3/34 wrong money-label offers</td><td>The current default has not been shown to be better</td></tr>
         <tr><td>Fresh frozen test of the current default</td><td>Not yet completed</td><td>No claim about unfamiliar offers</td></tr>
-        <tr><td>Software evidence</td><td>180 tests; 55 browser checks on the previous live build</td><td>Implementation checks, separate from reader accuracy. The 55 checks do not cover the fee-wording fix in this build.</td></tr>
+        <tr><td>Software evidence</td><td>184 tests; 59 browser checks and 8 model-fallback checks on the live build</td><td>Implementation checks, separate from reader accuracy</td></tr>
       </tbody>
     </table></div>
     <p><strong>Known limitation:</strong> a fee is treated as already inside the payments only when the offer connects that fee to the payments. "Including tax" stays a separate charge. Contradictory fee statements keep a fee-conflict status after you choose an interpretation. Other wording can still be misread, so review every charge against the source.</p>
-    <p><strong>Offline:</strong> the calculator and rules reader are cached first and work offline on their own ("Calculator ready offline"). The model is cached separately ("Model ready offline"). If it cannot load, the app says "Model unavailable; rules-only reader active" and offers a retry.</p>
+    <p><strong>Offline:</strong> the calculator and rules reader are cached first and work offline on their own ("Calculator ready offline"). The model is cached separately ("Model ready offline"). If it cannot load, the app says "Model unavailable; rules-only reader active" and offers a retry. A recorded browser check blocks the model files from an empty profile, calculates with the rules reader online and offline, then retries and confirms the model is cached.</p>
     <p><strong>Validation limits:</strong> builder-labelled examples, no outside user study, and no professional legal or actuarial review. An estimate and general information, not legal or financial advice.</p>
   </section>
   <section class="card">
@@ -52,7 +52,7 @@
     <ul>
       <li>Demo video: linked from the Devpost entry.</li>
       <li><a href="https://github.com/ALENZACODES/apr-xray/blob/main/eval/external-v3/RESULTS.md">Frozen results (34 offers, 19 publishers)</a> and <a href="https://github.com/ALENZACODES/apr-xray/blob/main/eval/external-v3-dev/RESULTS.md">development rerun</a>.</li>
-      <li><a href="https://github.com/ALENZACODES/apr-xray/blob/main/tests/e2e/last-run.json">Browser record</a>, <a href="https://github.com/ALENZACODES/apr-xray/blob/main/tests/golden_vectors.json">31 calculation vectors</a> and the <a href="https://github.com/ALENZACODES/apr-xray/blob/main/tools/apr_reference.py">Python reference solver</a>.</li>
+      <li><a href="https://github.com/ALENZACODES/apr-xray/blob/main/tests/e2e/last-run.json">Browser record</a>, <a href="https://github.com/ALENZACODES/apr-xray/blob/main/tests/e2e/last-fallback.json">model-fallback record</a>, <a href="https://github.com/ALENZACODES/apr-xray/blob/main/tests/golden_vectors.json">31 calculation vectors</a> and the <a href="https://github.com/ALENZACODES/apr-xray/blob/main/tools/apr_reference.py">Python reference solver</a>.</li>
       <li><a href="https://github.com/ALENZACODES/apr-xray/blob/main/eval/external-v4/PROTOCOL.md">Protocol for the next frozen test</a>.</li>
     </ul>
     <details>

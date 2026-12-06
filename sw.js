@@ -1,5 +1,5 @@
 // Serves the app from its cache so it works offline after the first visit. The page fills the cache.
-const VERSION = 'apr-xray-v23';
+const VERSION = 'apr-xray-v24';
 // The calculator and the rules reader. With these cached the app works offline even if the model never arrives.
 const CORE = [
   './', 'index.html', 'judges.html', 'styles.css', 'manifest.webmanifest', 'assets/icon.svg',

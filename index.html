@@ -87,8 +87,8 @@
     <div class="evidence">
       <h3>Evidence and limits</h3>
       <ul class="fine">
-        <li>180 unit, property and report tests and 31 golden vectors, matched by a separate Python solver, run in GitHub Actions on every push.</li>
-        <li>A recorded headless browser run against the previous live build (55 checks), including offline reuse and a check that the tested session made no requests outside the site. That run does not cover the fee-wording fix in this build.</li>
+        <li>184 unit, property and report tests and 31 golden vectors, matched by a separate Python solver, run in GitHub Actions on every push.</li>
+        <li>A recorded headless browser run against the live site (59 checks), including offline reuse, the fee-wording cases and a check that the tested session made no requests outside the site. A second run (8 checks) blocks the model and confirms the calculator still works, offline too, and that a retry recovers the model.</li>
         <li>On the latest fresh test (34 public examples, labelled by me before the run) structured rules alone were right on 88.6% of the labels they accepted, against 81.9% for the earlier model-plus-rules hybrid. That is why the app now fills only what explicit wording settles and treats the model as a suggester. Even the best reader had a wrong money-changing label in 10 of 34 examples, so you check the loan amount, the payment schedule and each charge before a result counts.</li>
         <li>The legal tables have not been reviewed by a lawyer or an actuary. No outside user testing has been done yet.</li>
       </ul>

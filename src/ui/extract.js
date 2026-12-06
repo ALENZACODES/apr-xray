@@ -121,11 +121,13 @@ function relationContext(text, s) {
   return (pre + region.text).replace(/\s+/g, ' ').trim();
 }
 
-const normFee = (s) => String(s).toLowerCase().replace(/^(?:a|an|the)\s+/, '').replace(/\s+/g, ' ').trim();
+const normFee = (s) => String(s).toLowerCase().replace(/^(?:a|an|the|this|that|such|said)\s+/, '').replace(/\s+/g, ' ').trim();
 function feeKey(text, s) {
   const name = normFee(chargeName(text, s));
   const m = name.match(/\b([a-z][\w'-]*(?:\s+[a-z][\w'-]*){0,3}\s+fee)\b/);
-  return m ? normFee(m[1]) : null;
+  if (m) return normFee(m[1]);
+  // An unnamed "$200 fee" still has a key, but only when the offer names no other fee (see relatedClauses).
+  return /^fee\b/.test(name) ? 'fee' : null;
 }
 function feeLabels(text) {
   const out = new Set();
@@ -155,6 +157,7 @@ function relatedClauses(text, s) {
   if (!key) return [];
   const labels = feeLabels(text);
   const onlyOne = labels.size <= 1;
+  if (key === 'fee' && [...labels].some((l) => l !== 'fee')) return [];
   const own = sentenceSpans(text).find((sen) => s.start >= sen.start && s.start < sen.end);
   const out = [];
   for (const sen of sentenceSpans(text)) {
