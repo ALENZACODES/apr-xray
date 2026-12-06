@@ -328,7 +328,8 @@ try {
   await tickAll('A');
   await b.evaluate(`document.querySelector('[data-confirm="A"]').click(), true`);
   await b.waitFor(`/confirmed/i.test(document.querySelector('[data-testid="status-A"]')?.textContent || '')`, 5000).catch(() => {});
-  const tax = JSON.parse(await b.evaluate(`JSON.stringify({ charges: window.__aprx.offers.A.input.charges.map(c => [c.amount, c.settlement]), included: window.__aprx.offers.A.fields.included.length, cost: window.__aprx.offers.A.result?.allInCost?.without, status: document.querySelector('[data-testid="status-A"]')?.textContent || '' })`));
+  const tax = JSON.parse(await b.evaluate(`JSON.stringify({ charges: window.__aprx.offers.A.input.charges.map(c => [c.amount, c.settlement]), included: window.__aprx.offers.A.fields.included.length, cost: window.__aprx.offers.A.result?.allInCost?.without, status: document.querySelector('[data-testid="status-A"]')?.textContent || '', note: document.querySelector('[data-testid="signing-note-A"]')?.textContent || '' })`));
+  check('the result explains that the $800 is the $1,000 advance less the $200 paid at signing', tax.note === 'That is the $1,000 advance less $200 you pay separately at signing.', tax.note);
   check('"$200 fee, including tax, is paid at signing" is paid on top: borrowing cost $400, confirmed by you', tax.included === 0 && tax.charges.length === 1 && tax.charges[0][1] === 'paid_separately' && tax.cost === 400 && /Confirmed by you/.test(tax.status), JSON.stringify(tax));
 
   // Round 9: contradictory fee wording. Choosing how it is paid keeps the fee-conflict status.

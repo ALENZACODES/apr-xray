@@ -512,8 +512,12 @@ function resultCard(o) {
   const above = ['above_all'].includes(r.grid.verdict);
   const sc = r.scenarios;
   let plain = `You receive ${money(sc.without.cash)} and repay ${money(sc.without.repaid)}`;
+  // A fee paid at signing comes out of your own pocket, not off the advance. Say so, so "You receive" is not read as less money handed over.
+  const paidAtSigning = (o.input.charges || []).filter((c) => c.settlement === 'paid_separately' && c.timing !== 'per_payment' && c.amount > 0 && !(sc.toggleNames || []).includes(c.name)).reduce((a, c) => a + c.amount, 0);
+  const signingNote = paidAtSigning > 0 && o.input.advance > 0 ? ` <span data-testid="signing-note-${o.id}">That is the ${money(o.input.advance)} advance less ${money(paidAtSigning)} you pay separately at signing.</span>` : '';
   if (sc.with) plain += sc.with.cash !== sc.without.cash ? `. With ${esc(tog)}, you receive ${money(sc.with.cash)} and repay ${money(sc.with.repaid)}` : `, or ${money(sc.with.repaid)} with ${esc(tog)}`;
   plain += '.';
+  plain += signingNote;
   if (r.charges.unusableDeposit) plain += ` ${money(r.charges.unusableDeposit)} is held back as a deposit you cannot use during the loan.`;
   const rangeTxt = r.grid.min != null ? `${r.fmt(r.grid.min)} to ${r.fmt(r.grid.max)} across ${r.grid.count.toLocaleString('en-CA')} tested scenarios` : '';
   const st = confirmationStatus(o);
