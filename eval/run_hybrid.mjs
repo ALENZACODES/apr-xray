@@ -17,6 +17,7 @@ import { ruleLabel } from '../src/reader/rules.js';
 import { decide, hybridLabel, structuredRole } from '../src/reader/hybrid.js';
 import { extractFields } from '../src/ui/extract.js';
 import { compute } from '../src/ui/compute.js';
+import { labelHash, scoreOutcome } from './financial.js';
 
 const root = new URL('..', import.meta.url);
 const mode = process.argv[2] || 'dev';
@@ -40,8 +41,14 @@ if (mode === 'freeze4' || mode === 'test4') {
   }
 }
 if (mode === 'freeze4') {
-  writeFileSync(frozenPath, JSON.stringify({ frozen: new Date().toISOString(), files: Object.fromEntries(FROZEN_FILES_V4.map((f) => [f, sha(f)])) }, null, 1) + '\n');
-  console.log('frozen', FROZEN_FILES_V4.length, 'files');
+  const offerPath = 'eval/external-v4/offers.jsonl';
+  const truthPath = 'eval/external-v4/ground-truth.jsonl';
+  const offers4 = readFileSync(new URL(offerPath, root), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const truths4 = Object.fromEntries(readFileSync(new URL(truthPath, root), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).map((t) => [t.id, t]));
+  const files = Object.fromEntries([...FROZEN_FILES_V4, offerPath, truthPath].map((f) => [f, sha(f)]));
+  const labels = Object.fromEntries(offers4.map((o) => [o.id, labelHash(o.text, truths4[o.id] || null)]));
+  writeFileSync(frozenPath, JSON.stringify({ frozen: new Date().toISOString(), files, labels, note: 'labels hash the excerpt plus the committed ground-truth record, including canonical financial inputs. Role labels are diagnostic. Settlement and outcomes are scored from those inputs, not by re-parsing them.' }, null, 1) + '\n');
+  console.log('frozen', Object.keys(files).length, 'files,', Object.keys(labels).length, 'labelled excerpts');
   process.exit(0);
 }
 if (mode === 'freeze3') {
@@ -64,7 +71,8 @@ const isTest = mode === 'holdout' || mode === 'test3' || mode === 'test4';
 const jl = (f) => readFileSync(new URL(`${dir}/${f}`, import.meta.url), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
 const heads = JSON.parse(readFileSync(new URL('models/heads.json', root)));
 const T = heads.role.threshold;
-const truthById = Object.fromEntries(jl('ground-truth.jsonl').map((t) => [t.id, t.spans]));
+const truthRecordById = Object.fromEntries(jl('ground-truth.jsonl').map((t) => [t.id, t]));
+const truthById = Object.fromEntries(Object.entries(truthRecordById).map(([id, t]) => [id, t.spans || []]));
 const offers = jl('offers.jsonl');
 const KEY = ['advance', 'payment', 'count', 'fee', 'addon', 'term'];
 
@@ -113,7 +121,29 @@ for (const o of offers) {
   });
   rows.push(...r);
   // Reference spans are built from my labels alone: no reader's metadata, and the default charge category.
-  perOffer.push({ o, spans, rows: r, missed, truthSpans: spans.map((s, i) => ({ ...s, role: r[i].truth, accepted: true, confidence: 1, meta: null })) });
+  // Canonical financial inputs, when the ground truth has them, are scored separately and are not rebuilt by extractFields.
+  let financial = null;
+  const record = truthRecordById[o.id];
+  if (record?.expected) {
+    const fields = extractFields(o.text, cons);
+    let result = null;
+    try {
+      result = compute({
+        advance: fields.advance?.value ?? null, payment: fields.payment?.value ?? null, count: fields.count?.value ?? null,
+        frequency: fields.frequency, termDays: fields.termDays?.value ?? null, product: fields.product,
+        charges: fields.charges, fundingStart: '2026-12-05', assumeNew: true, conditions: {}, unsupported: fields.unsupported, shapeOk: fields.unsupported.length ? null : true,
+      });
+    } catch { /* the candidate could not be calculated */ }
+    financial = scoreOutcome({
+      advance: fields.advance?.value ?? null, payment: fields.payment?.value ?? null, count: fields.count?.value ?? null, frequency: fields.frequency,
+      charges: fields.charges.map((c) => ({ name: c.name, amount: c.amount, settlement: c.settlement, timing: c.timing })),
+      cost: result?.ready ? result.scenarios.without.cost : null,
+      cash: result?.ready ? result.scenarios.without.cash : null,
+      conflicts: fields.charges.filter((c) => c.textSays === 'conflict').map((c) => ({ kind: 'fee', name: c.name })),
+      abstained: !!(fields.unsupported?.length) || fields.conflicts.length > 0,
+    }, record.expected);
+  }
+  perOffer.push({ o, spans, rows: r, missed, truthSpans: spans.map((s, i) => ({ ...s, role: r[i].truth, accepted: true, confidence: 1, meta: null })), financial });
 }
 
 // Verdict on the 35% line from a set of labelled spans (accepted ones only), funded on a fixed date.
@@ -187,6 +217,7 @@ const res = {
   byPublisher: [...new Set(offers.map((o) => o.publisher))].map((pub) => ({ publisher: pub, ...Object.fromEntries(systems.map((s) => { const x = score(s, (o) => o.publisher === pub); return [s, { offers: x.offers, numbers: x.numbers, accuracy: x.accuracy, offersWrongFill: x.offersWrongFill }]; })) })),
   groups: Object.entries(offers.reduce((a, o) => ((a[o.group] = a[o.group] || []).push(o.id), a), {})).filter(([, ids]) => ids.length > 1).map(([g, ids]) => ({ group: g, offers: ids })),
   // The model's current job: suggestions for numbers the default leaves unresolved (with the model available).
+  financial: perOffer.filter((p) => p.financial).map((p) => ({ id: p.o.id, ok: p.financial.ok, abstain: p.financial.abstain, issues: p.financial.issues, reference: p.financial.reference })),
   suggestions: (() => {
     const sg = rows.filter((x) => x.cspan?.source === 'suggestion');
     return { count: sg.length, right: sg.filter((x) => x.cspan.suggested === x.truth).length, wrongMoneyChanging: sg.filter((x) => x.cspan.suggested !== x.truth && KEY.includes(x.cspan.suggested)).length };
@@ -209,7 +240,12 @@ if (mode === 'dev3' || mode === 'test4') {
   md += `| Reader | Label accuracy (all numbers, including ones left for the user) | Labels accepted automatically | Accepted labels that are right | Incorrect accepted labels | Offers with at least one wrong automatic money-changing label (6 roles) | Offers with any incorrect accepted label (all roles) | Offers with every number accepted and right | Questions across the set | Wrong 35% verdicts |\n|---|---|---|---|---|---|---|---|---|---|\n`;
   md += [['Keyword rules', A.rules], ['Original AI model', A.model], ['Structured rules alone', A.structured], ['Old hybrid with the AI model off (not the app\'s fallback)', A.nomodel], ['Round 3 hybrid (frozen policy, current reader code)', A.hybrid], ['Conservative default with the model (what the app runs)', A.conservative], ['Conservative default with the model unavailable (the app\'s fallback)', A.fallback]].map(([a, b]) => row(a, b)).join('\n') + '\n\n';
   md += `"Structured rules alone" accepts every number its wording rules settle and nothing else. The round 7 default runs the same structured rules through the app's real path (document checks, charge settlement and categories); numbers no reader calls a money-changing term are kept out of the calculation, and the rest are left as suggestions for the user. A suggestion the user accepts is not counted here.\n\nRound 8 changes to this harness: the fallback row is the app's real path with the model unavailable (the conservative default with no model), and the old "hybrid with the AI model off" row is kept only for comparison with earlier rounds. The structured comparator now keeps its semantic metadata when verdicts are rebuilt. In round 8 the fallback was changed to ask about any dollar figure no explicit wording settles instead of keeping it out silently; that change was made while looking at this set, so the fallback row is development data too.\n`;
-  md += `\nSuggestions left for the user by the default with the model available: ${res.suggestions.count}; the suggested role matches my label for ${res.suggestions.right}; ${res.suggestions.wrongMoneyChanging} suggest a wrong money-changing role.\n`;
+  md += `\nSuggestions left for the user by the default with the model available: ${res.suggestions.count}; the suggested role matches my label for ${res.suggestions.right}; ${res.suggestions.wrongMoneyChanging} suggest a wrong money-changing role. On a fresh run, report model suggestions and keyword suggestions separately. Role accuracy above is a diagnostic. It is not the financial score.\n`;
+  const fin = res.financial || [];
+  md += `\n## Financial outcomes\n\nReference dollars are computed from each record's \`expected\` inputs (principal, payment, count, frequency, each charge's amount, settlement, timing and percentage basis) through the calculation engine. Settlement is not reconstructed with the parser under test. Conflicts and abstentions come from the label. Incorrect net cash, borrowing cost, an omitted or extra charge, a wrong settlement, or a dropped conflict fails the offer.\n\n`;
+  md += fin.length
+    ? `${fin.filter((f) => f.ok).length} of ${fin.length} labelled offers matched the reference outcome. Failures:\n\n${fin.filter((f) => !f.ok).map((f) => `- ${f.id}: ${(f.issues || []).join('; ') || 'abstention mismatch'}`).join('\n') || 'None.'}\n`
+    : `No offer in this set has canonical financial inputs yet. Collect them in \`ground-truth.jsonl\` as \`expected\` before treating a run as a financial test. The unit tests cover the including-tax reference (borrowing cost $400) and a dropped fee conflict.\n`;
   writeFileSync(new URL(`${outDir}/RESULTS.md`, import.meta.url), md);
   console.log(md);
   process.exit(0);

@@ -6,7 +6,10 @@ import { PAYDAY_CONDITIONS, PAYDAY_CHARGE_GROUPS } from '../legal/path.js';
 import { REVIEW_STATUS } from '../legal/sources.js';
 import { extractFields, checkStatedTotals, SETTLEMENTS } from './extract.js';
 import { compute, money, validateInput } from './compute.js';
-import { confirmationBlockers, confirmButtonState, tryConfirm, reviewItems, isReviewed, markReviewed, chargeKey, totalsSig, confirmationStatus, CONFLICT_STATUS, scopedVerdict } from './confirm.js';
+import { confirmationBlockers, confirmButtonState, tryConfirm, reviewItems, isReviewed, markReviewed, chargeKey, totalsSig, confirmationStatus, CONFLICT_STATUS, FEE_CONFLICT_STATUS, feeConflictSig, clashingCharges, scopedVerdict } from './confirm.js';
+import { comparisonHtml } from './compare.js';
+import { createModelGate } from './model-cache.js';
+import { modelSuggestion, modelScoreDetail, separateChargeNote } from './wording.js';
 import { SAMPLES, SAMPLE_FUNDING } from './samples.js';
 import { buildReport } from './report.js';
 import { redactionPreview } from './mask.js';
@@ -26,8 +29,8 @@ $('#reviewStatus').textContent = REVIEW_STATUS;
 
 // ---------- model loading (the engine, the rules reader and the manual form work before this finishes) ----------
 const MODEL_TIMEOUT_MS = 120000;
-let modelSettled;
-const modelDone = new Promise((r) => { modelSettled = r; });
+const modelGate = createModelGate();
+let offlineInfo = null;
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('model load timed out')), ms))]);
 function modelBadge() {
   const badge = $('#badge-model');
@@ -36,9 +39,15 @@ function modelBadge() {
     badge.classList.add('ok');
   }
 }
+async function cacheLoadedModel() {
+  if (!offlineInfo?.model || !await modelGate.ready(() => !!state.model)) return;
+  await fillCache(offlineInfo.version, offlineInfo.model);
+  navigator.serviceWorker?.controller?.postMessage('status');
+}
 async function loadModel() {
   const badge = $('#badge-model');
   const retry = $('#retryModel');
+  modelGate.begin();
   if (retry) retry.hidden = true;
   badge.textContent = 'Model: loading; the calculator works now';
   badge.classList.remove('ok');
@@ -64,7 +73,8 @@ async function loadModel() {
         if (o.touched || busy) { o.modelReady = true; kept = true; } else await read(id, { sample: o.sample });
       }
       if (kept) renderForms();
-      modelSettled(true);
+      modelGate.finish(true);
+      await cacheLoadedModel();
       return;
     } catch (e) {
       lastErr = e;
@@ -74,7 +84,7 @@ async function loadModel() {
   console.error(lastErr);
   badge.textContent = 'Model unavailable; rules-only reader active';
   if (retry) retry.hidden = false;
-  modelSettled(false);
+  modelGate.finish(false);
 }
 $('#retryModel')?.addEventListener('click', async () => {
   await loadModel();
@@ -136,6 +146,7 @@ function deriveFields(o) {
     unsupported: f.unsupported || [],
     shapeOk: keep.shapeOk ?? null,
     totalsAck: keep.totalsAck ?? null,
+    feeConflictAck: keep.feeConflictAck ?? null,
     confirmed: false,
   };
 }
@@ -161,8 +172,8 @@ function how(s) {
   if (s.source === 'document') return "from the offer's own arithmetic";
   if (s.source === 'structured') return "matched the offer's own wording";
   if (s.source === 'kept-out') return 'no reader calls it a loan term, so it stays out of the calculation';
-  if (s.source === 'agree') return `AI model and keyword rules agree, AI confidence score: ${pct(s.confidence)}`;
-  if (s.source === 'model') return `AI confidence score: ${pct(s.confidence)}`;
+  if (s.source === 'agree') return 'The model and the keyword rules agree. Check the source; this is not a measure of correctness';
+  if (s.source === 'model') return 'Model suggestion. Check the source before choosing';
   return 'keyword rules';
 }
 function srcLine(f) {
@@ -180,7 +191,7 @@ function whyAsk(s) {
   const r = s.readings || {};
   const parts = [];
   if (r.structured) parts.push(`The offer's wording suggests <strong>${esc(ROLE_LABEL[r.structured.role])}</strong>: ${esc(r.structured.reason)}.`);
-  if (r.model) parts.push(`The AI model read it as <strong>${esc(ROLE_LABEL[r.model.role])}</strong> (AI confidence score: ${pct(r.model.confidence)}).`);
+  if (r.model) parts.push(modelSuggestion(`<strong>${esc(ROLE_LABEL[r.model.role])}</strong>`));
   if (r.rules) parts.push(`The keyword rules read it as <strong>${esc(ROLE_LABEL[r.rules.role])}</strong>.`);
   const tip = s.source === 'suggestion'
     ? 'No explicit loan wording settles this number, so nothing was filled in. These are suggestions only: the number enters the calculation only when you choose a label.'
@@ -189,7 +200,8 @@ function whyAsk(s) {
     : s.source === 'disagree'
     ? 'When the two disagree on a number that changes the money, the app does not pick the more confident one. You decide.'
     : 'Neither reader is sure enough to fill it in for you.';
-  return `<p class="why">${parts.join(' ')} ${tip}</p>`;
+  const detail = r.model ? `<details><summary>Technical detail on the model score</summary><p class="fine">${esc(modelScoreDetail(pct(r.model.confidence)))}</p></details>` : '';
+  return `<p class="why">${parts.join(' ')} ${tip}</p>${detail}`;
 }
 function picks(o, s) {
   const r = s.readings || {};
@@ -217,14 +229,15 @@ function guide(o) {
   h += row('Are there additional charges?', ch.length
     ? ch.map((c) => `<strong>${esc(c.name || 'Charge')}</strong>: ${c.amountType === 'percentage' ? `${c.percent}%` : money(c.amount)}${c.timing === 'per_payment' ? ' per payment' : ' up front'}`).join('<br>')
     : f.included?.length
-      ? 'No separate charge to add. The fee shown under "Already inside the repayment" is counted once, inside the payments. If your offer has another fee paid separately, at signing or taken off the top, use "Add a missed charge" below.'
+      ? `${esc(separateChargeNote([], f.included))} If your offer has another fee paid separately, at signing or taken off the top, use "Add a missed charge" below.`
       : 'None found in the text. Check your offer for any fee paid separately, at signing or taken off the top, and use "Add a missed charge" below if there is one.');
   if (f.included?.length) h += row('Already inside the repayment', f.included.map((c) => `${esc(c.name || 'Cost')} ${money(c.amount)}: the offer says it is included and its figures agree with ${esc(c.inside)}, so it is not added again.`).join('<br>'), f.included.map((c) => rv(`i${c.span?.start ?? c.name}`)).join(''));
   if (f.contingent?.length) h += row('Only if something goes wrong', f.contingent.map((c) => `${esc(c.name || 'Charge')} ${money(c.amount)}`).join('<br>'), '<p class="fine">Charges such as NSF, late or deferral fees are not part of the scheduled cost, so they are left out of these figures. They are listed here so you know about them.</p>');
   ch.forEach((c, n) => {
     const nm = esc(c.name || 'charge');
     const amt = c.amountType === 'percentage' ? `${c.percent}%` : money(c.amount);
-    h += row(`How is the ${nm} (${amt}) paid?`, `<label class="sr" for="gs${id}-${n}">How the ${nm} is paid</label><select id="gs${id}-${n}" data-c="${n}" data-ck="settlement">${opts(SETTLEMENTS, c.settlement || 'unknown')}</select>`, `<p class="fine">${c.timing === 'per_payment' ? `Is the ${amt} already included in the ${money(i.payment)} payment, or paid on top of it?` : `Is the ${amt} taken off the money you receive, paid separately, or already included in the payments?`} This decides whether it is added to your borrowing cost.</p>${rv(chargeKey(c, n))}`);
+    const clash = c.textSays === 'conflict' ? feeClashNote(c) : '';
+    h += row(`How is the ${nm} (${amt}) paid?`, `<label class="sr" for="gs${id}-${n}">How the ${nm} is paid</label><select id="gs${id}-${n}" data-c="${n}" data-ck="settlement">${opts(SETTLEMENTS, c.settlement || 'unknown')}</select>`, `<p class="fine">${c.timing === 'per_payment' ? `Is the ${amt} already included in the ${money(i.payment)} payment, or paid on top of it?` : `Is the ${amt} taken off the money you receive, paid separately, or already included in the payments?`} This decides whether it is added to your borrowing cost.</p>${clash}${rv(chargeKey(c, n))}`);
     if (c.categoryReview && !c.categoryConfirmed && (c.categoryOptions || []).length > 1) {
       h += row(`What kind of charge is the ${nm}?`, `<label class="sr" for="gk${id}-${n}">Category of the ${nm}</label><select id="gk${id}-${n}" data-c="${n}" data-ck="kind"><option value="">Choose</option>${opts(c.categoryOptions.map((k) => [k, CHARGE_RULES[k]?.label || k]), '')}</select>`, '<p class="fine">The AI model and the keyword rules put this charge in different categories, and the choice changes the APR estimate, so the app asks.</p>');
     }
@@ -239,7 +252,19 @@ function guide(o) {
     h += row('Is this a plain fixed-payment loan?', `<label class="sr" for="shapeOk${id}">Loan shape</label><select id="shapeOk${id}" data-k="shapeOk">${opts([['', 'Not sure'], ['yes', 'Yes: equal payments, fixed rate'], ['no', 'No']], i.shapeOk == null ? '' : i.shapeOk ? 'yes' : 'no')}</select>`, `<p class="fine">The offer mentions ${esc(i.unsupported.join(' and '))}. This calculator only models equal payments at a fixed cost, so it will not give a result for other loan shapes.</p>`);
   }
   h += `<div id="totals${id}">${totalsHtml(o)}</div>`;
+  h += feeConflictAckHtml(o);
   return h + `</div>`;
+}
+function feeClashNote(c) {
+  const bits = (c.assertions || []).filter((a) => a.relation === 'included' || a.relation === 'excluded');
+  const quotes = bits.map((a) => `“${esc(a.quote)}”`).join(' and ');
+  return `<p class="provisional">The offer says both that this fee is included and that it is not${quotes ? `: ${quotes}` : ''}. Choose how it is paid. That choice is your interpretation; both statements stay on the result.</p>`;
+}
+function feeConflictAckHtml(o) {
+  const charges = clashingCharges(o);
+  if (!charges.length || charges.some((c) => !c.settlement || c.settlement === 'unknown')) return '';
+  const sig = feeConflictSig(charges);
+  return `<label class="rv"><input type="checkbox" data-k="feeConflictAck" data-sig="${esc(sig)}"${o.input.feeConflictAck === sig ? ' checked' : ''}> Use this interpretation. The result and report will say: ${esc(FEE_CONFLICT_STATUS)}.</label>`;
 }
 function totalsHtml(o) {
   const rows = checkStatedTotals(o.input, o.fields.stated || {});
@@ -308,7 +333,7 @@ function formFor(o) {
     h += `<p class="fine">The payday exemption does not cover a loan given for a guarantee, suretyship, overdraft protection or security on property, or made as a margin loan, pawn, line of credit or credit card. For the $14 test, a provincially authorized default charge is treated separately from a dishonoured-instrument charge; only the latter has a federal $20 condition (SOR/2024-114, s.3(2)). The app asks whether such a charge is already in the figures entered above or is left out of them, and it does not automatically strip a charge from those figures. If those facts are unknown, the exemption is marked insufficient.</p></fieldset>`;
   }
   h += `<h3>Charges</h3>`;
-  if (!i.charges.length) h += `<p class="fine">No fee or add-on was found in the text. If the offer has one, add it below.</p>`;
+  if (!i.charges.length) h += `<p class="fine">${esc(separateChargeNote(i.charges, f.included))}</p>`;
   {
     i.charges.forEach((c, n) => {
       h += `<div class="charge"><div><label for="cn${id}-${n}">Charge</label><input id="cn${id}-${n}" data-c="${n}" data-ck="name" value="${esc(c.name)}"></div>`;
@@ -399,6 +424,7 @@ $('#forms').addEventListener('change', (e) => {
   if (el.dataset.review) { markReviewed(o, el.dataset.review, el.checked); if (!el.checked) o.input.confirmed = false; recompute(); return; }
   o.input.confirmed = false;
   if (el.dataset.k === 'totalsAck') { o.input.totalsAck = el.checked ? el.dataset.sig : null; recompute(); return; }
+  if (el.dataset.k === 'feeConflictAck') { o.input.feeConflictAck = el.checked ? el.dataset.sig : null; recompute(); return; }
   if (el.dataset.q) { if (el.value) { o.answers[el.dataset.q] = el.value; deriveFields(o); renderForms(); recompute(); $(`[data-offer="${o.id}"] select, [data-offer="${o.id}"] input`)?.focus(); } return; }
   if (el.dataset.conflict) {
     const k = el.dataset.conflict;
@@ -490,20 +516,27 @@ function resultCard(o) {
   plain += '.';
   if (r.charges.unusableDeposit) plain += ` ${money(r.charges.unusableDeposit)} is held back as a deposit you cannot use during the loan.`;
   const rangeTxt = r.grid.min != null ? `${r.fmt(r.grid.min)} to ${r.fmt(r.grid.max)} across ${r.grid.count.toLocaleString('en-CA')} tested scenarios` : '';
-  const status = confirmationStatus(o) === 'conflict'
+  const st = confirmationStatus(o);
+  const status = st === 'conflict' || st === 'conflicts'
     ? `<p class="provisional" data-testid="status-${o.id}">${CONFLICT_STATUS}. You kept figures that do not match a total stated in the offer, so treat this result with care.</p>`
+    : '';
+  const feeStatus = st === 'fee-conflict' || st === 'conflicts'
+    ? `<p class="provisional" data-testid="fee-status-${o.id}">${FEE_CONFLICT_STATUS}. Both fee statements are kept. This is your interpretation, not an ordinary confirmation.</p>`
+    : '';
+  const plainStatus = status || feeStatus
+    ? ''
     : r.provisional
     ? `<p class="provisional" data-testid="status-${o.id}">Provisional result. Check each value against your offer, answer any open questions, and confirm before treating this as a final reading.</p>`
     : `<p class="fine confirmed" data-testid="status-${o.id}">Confirmed by you. You ticked the loan amount, the payment schedule and each charge as checked against your offer. That records your review; it does not prove the reading is right.</p>`;
   const stale = o.stale ? `<p class="provisional" data-testid="stale-result-${o.id}">The offer text was changed after it was read. These figures belong to the earlier text until you press Read again.</p>` : '';
   if (r.charges.contingent?.length) plain += ` Not counted, because they only apply if something goes wrong: ${esc(r.charges.contingent.map((c) => `${c.name || 'charge'} ${money(c.amount)}`).join(', '))}.`;
-  let h = `<article class="offer-result" aria-labelledby="res${o.id}"><h3 id="res${o.id}">Offer ${o.id}</h3>${stale}${status}<p class="plain">${plain}</p>`;
+  let h = `<article class="offer-result" aria-labelledby="res${o.id}"><h3 id="res${o.id}">Offer ${o.id}</h3>${stale}${status}${feeStatus}${plainStatus}<p class="plain">${plain}</p>`;
   h += summaryStrip(r, tog) + aprScale(r) + `<div class="figures">`;
   const payday14 = r.legal.test === 'payday14';
   h += `<div class="figure${above && !payday14 ? ' alert' : ''}"><h3>${payday14 ? 'Informational APR estimate' : 'Statutory APR estimate'}</h3>${payday14 ? '<p class="fine">For this payday loan the $14 per $100 cost test below is the rule that applies, not the 35% line. The APR is shown for information only.</p>' : ''}<p class="big" data-testid="apr-${o.id}">${r.point.out.aprs.map(r.fmt).join(' / ') || 'no rate'}${r.point.in ? ` to ${r.point.in.aprs.map(r.fmt).join(' / ')}` : ''}</p>`;
   if (r.point.in) h += `<p class="fine">${r.point.out.aprs.map(r.fmt).join(', ')} with ${esc(tog)} left out, ${r.point.in.aprs.map(r.fmt).join(', ')} with it in.</p>`;
   h += `<p class="verdict" data-testid="verdict-${o.id}">${esc(r.legal.test === 'apr35' ? scopedVerdict(o, r.gridText) : r.legal.test === 'insufficient' ? `If the 35% test applies: ${r.gridText.charAt(0).toLowerCase()}${r.gridText.slice(1)}` : 'No 35% verdict: see the test that applies below')}</p><p class="fine">${esc(rangeTxt)}</p></div>`;
-  h += `<div class="figure"><h3>All-in cost of borrowing</h3><p class="big" data-testid="cost-${o.id}">${money(sc.with ? sc.with.cost : sc.without.cost)}</p><p class="fine">${sc.with ? `${money(sc.without.cost)} without ${esc(tog)}. ` : ''}Everything you pay beyond the cash you get, including add-ons you take.</p></div>`;
+  h += `<div class="figure"><h3>All-in cost of borrowing${sc.with ? `, with ${esc(tog)}` : ''}</h3><p class="big" data-testid="cost-${o.id}">${money(sc.with ? sc.with.cost : sc.without.cost)}</p><p class="fine">${sc.with ? `This figure includes ${esc(tog)}. Add-ons left out: ${money(sc.without.cost)}. The side-by-side comparison leaves add-ons out. ` : 'Everything you pay beyond the cash you get.'}</p></div>`;
   if (r.payday) {
     const over = r.payday.with ? !r.payday.without.within || !r.payday.with.within : !r.payday.within;
     const big = r.payday.with ? `$${r.payday.without.per100.toFixed(2)} to $${r.payday.with.per100.toFixed(2)}` : `$${r.payday.per100.toFixed(2)}`;
@@ -533,8 +566,8 @@ function summaryStrip(r, tog) {
   const s = sc.with || sc.without;
   const tag = sc.with ? ` with ${esc(tog)}` : '';
   const cell = (label, value) => `<div class="kpi"><span class="kpi-label">${label}</span><span class="kpi-value">${value}</span></div>`;
-  const note = sc.with ? `<p class="fine kpi-note">Key figures include ${esc(tog)}. Without it: you receive ${money(sc.without.cash)}, repay ${money(sc.without.repaid)} and pay ${money(sc.without.cost)} to borrow.</p>` : '';
-  return `<div class="kpis" role="group" aria-label="Key figures${tag}">${cell('You receive', money(s.cash))}${cell('You repay', money(s.repaid))}${cell('Borrowing cost', money(s.cost))}</div>${note}`;
+  const note = sc.with ? `<p class="fine kpi-note">These key figures include ${esc(tog)}. Add-ons left out: you receive ${money(sc.without.cash)}, repay ${money(sc.without.repaid)} and the borrowing cost is ${money(sc.without.cost)}.</p>` : '';
+  return `<div class="kpis" role="group" aria-label="Key figures${tag}">${cell('You receive', money(s.cash))}${cell('You repay', money(s.repaid))}${cell(sc.with ? `Borrowing cost, with ${esc(tog)}` : 'Borrowing cost', money(s.cost))}</div>${note}`;
 }
 
 // A simple scale with the 35% line and the tested range. SVG attributes, so no inline styles are needed.
@@ -554,13 +587,8 @@ function renderResults() {
   $('#resultSection').hidden = !offers.length;
   $('#results').innerHTML = offers.map(resultCard).join('');
   const ready = offers.filter((o) => o.result?.ready);
-  if (ready.length === 2) {
-    const [a, b] = ready;
-    const row = (label, fa, fb) => `<tr><th scope="row">${label}</th><td class="num">${fa}</td><td class="num">${fb}</td></tr>`;
-    const apr = (r) => r.point.out.aprs.map(r.fmt).join(', ') + (r.point.in ? ` to ${r.point.in.aprs.map(r.fmt).join(', ')}` : '');
-    const d = a.result.scenarios.without.cost - b.result.scenarios.without.cost;
-    $('#compare').innerHTML = `<h3>Side by side</h3><table><thead><tr><th scope="col"></th><th scope="col" class="num">Offer A</th><th scope="col" class="num">Offer B</th></tr></thead><tbody>${row('Cash in hand (add-ons left out)', money(a.result.scenarios.without.cash), money(b.result.scenarios.without.cash))}${row('Total repaid (add-ons left out)', money(a.result.scenarios.without.repaid), money(b.result.scenarios.without.repaid))}${row('All-in cost (add-ons left out)', money(a.result.scenarios.without.cost), money(b.result.scenarios.without.cost))}${row('Statutory APR estimate', apr(a.result), apr(b.result))}${row('35% check', esc(a.result.gridText), esc(b.result.gridText))}</tbody></table><p class="plain" data-testid="compare-line">${d > 0 ? `Offer B costs ${money(d)} less to borrow than Offer A, add-ons left out.` : d < 0 ? `Offer A costs ${money(-d)} less to borrow than Offer B, add-ons left out.` : 'Both cost the same to borrow.'}</p>`;
-  } else $('#compare').innerHTML = '';
+  if (ready.length === 2) $('#compare').innerHTML = comparisonHtml(ready[0], ready[1]);
+  else $('#compare').innerHTML = '';
   const includeText = $('#includeOfferText')?.checked === true;
   $('#report').innerHTML = buildReport(offers, { mask: $('#maskNames').checked, includeText });
   const preview = $('#redactionPreview');
@@ -628,9 +656,10 @@ function startOffline() {
     navigator.serviceWorker.addEventListener('message', async (e) => {
       if (e.data?.type === 'info' && !filling) {
         filling = true;
+        offlineInfo = e.data;
         await fillCache(e.data.version, e.data.core || e.data.files);
         ask();
-        if (e.data.model && await modelDone && state.model) { await fillCache(e.data.version, e.data.model); ask(); }
+        if (e.data.model && await modelGate.ready(() => !!state.model)) { await fillCache(e.data.version, e.data.model); ask(); }
         filling = false;
       }
       if (e.data?.type !== 'status') return;
