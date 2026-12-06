@@ -1,6 +1,6 @@
 {
  "base": "https://alenza.dev/apr-xray/",
- "date": "2026-12-06T17:25:18.127Z",
+ "date": "2026-12-06T17:31:22.252Z",
  "results": [
   {
    "name": "page loads",
@@ -20,7 +20,7 @@
   {
    "name": "model loads from the site itself",
    "ok": true,
-   "detail": "2547 ms to ready"
+   "detail": "3335 ms to ready"
   },
   {
    "name": "the model-ready re-read keeps the sample funded December 15, 2026",
@@ -278,9 +278,14 @@
    "detail": "{\"charges\":[[200,\"unknown\"]],\"included\":0,\"blockers\":[\"Say how the Administration fee is paid: taken off the advance, paid on top, already in the payments, or only if something goes wrong\",\"Tick that you checked the amount borrowed against your offer\",\"Tick that you checked the payment schedule against your offer\",\"Tick that you checked the Administration fee against your offer\"]}"
   },
   {
+   "name": "the result explains that the $800 is the $1,000 advance less the $200 paid at signing",
+   "ok": true,
+   "detail": "That is the $1,000 advance less $200 you pay separately at signing."
+  },
+  {
    "name": "\"$200 fee, including tax, is paid at signing\" is paid on top: borrowing cost $400, confirmed by you",
    "ok": true,
-   "detail": "{\"charges\":[[200,\"paid_separately\"]],\"included\":0,\"cost\":400,\"status\":\"Confirmed by you. You ticked the loan amount, the payment schedule and each charge as checked against your offer. That records your review; it does not prove the reading is right.\"}"
+   "detail": "{\"charges\":[[200,\"paid_separately\"]],\"included\":0,\"cost\":400,\"status\":\"Confirmed by you. You ticked the loan amount, the payment schedule and each charge as checked against your offer. That records your review; it does not prove the reading is right.\",\"note\":\"That is the $1,000 advance less $200 you pay separately at signing.\"}"
   },
   {
    "name": "contradictory fee wording: after choosing \"paid on top\", ordinary confirmation is still refused",
@@ -325,6 +330,7 @@
   "https://alenza.dev/apr-xray/src/engine/grid.js",
   "https://alenza.dev/apr-xray/src/engine/dates.js",
   "https://alenza.dev/apr-xray/models/heads.json",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4=",
   "https://alenza.dev/apr-xray/src/ui/embedder.js",
   "https://alenza.dev/apr-xray/vendor/ort.wasm.min.mjs",
   "https://alenza.dev/apr-xray/src/reader/tokenizer.js",
@@ -332,7 +338,6 @@
   "https://alenza.dev/apr-xray/judges.html",
   "https://alenza.dev/apr-xray/models/Xenova/all-MiniLM-L6-v2/tokenizer.json",
   "https://alenza.dev/apr-xray/models/Xenova/all-MiniLM-L6-v2/onnx/model_quantized.onnx",
-  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4=",
   "https://alenza.dev/apr-xray/vendor/ort-wasm-simd-threaded.mjs",
   "https://alenza.dev/apr-xray/vendor/ort-wasm-simd-threaded.wasm",
   "chrome-extension://ocbcgldcgconaapimbdehkoadpjodhdk/inline/injected.js"

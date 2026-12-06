@@ -1,6 +1,6 @@
 {
  "base": "https://alenza.dev/apr-xray/",
- "date": "2026-12-06T17:22:31.992Z",
+ "date": "2026-12-06T17:31:31.974Z",
  "results": [
   {
    "name": "with model files blocked, the app says \"Model unavailable; rules-only reader active\"",
