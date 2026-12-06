@@ -69,6 +69,7 @@ export function applyCharges(offer) {
     const rule = CHARGE_RULES[c.kind];
     if (!rule) throw new Error(`unknown charge kind ${c.kind}`);
     const per = c.timing === 'per_payment';
+    if (c.timing === 'unresolved') { lines.push({ c, placement: 'Not counted yet: the offer does not say whether this charge follows the payment schedule' }); continue; }
     if (c.settlement === 'contingent') { contingent.push(c); lines.push({ c, placement: 'Only charged if something goes wrong (for example a missed or returned payment), so it is not part of the scheduled cost' }); continue; }
     if (rule.apr === 'netted') { deposit += c.amount; received -= c.amount; lines.push({ c, placement: 'Subtracted from the credit advanced; not usable during the loan' }); continue; }
     if (c.settlement === 'included_in_payments') {
